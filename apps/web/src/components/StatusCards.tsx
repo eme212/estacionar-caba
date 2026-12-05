@@ -144,6 +144,8 @@ interface StatusCardProps {
   accuracy: number | null;
   variant: 'floating' | 'hero';
   parkedVehicle: ParkedRecord | null;
+  expanded?: boolean;
+  onToggle?: () => void;
   onJumpToCaba?: () => void;
   onSelectAlternative?: (alt: AllowedAlternative) => void;
   onParkHere?: () => void;
@@ -157,6 +159,8 @@ export function StatusCard({
   accuracy,
   variant,
   parkedVehicle,
+  expanded = false,
+  onToggle,
   onJumpToCaba,
   onSelectAlternative,
   onParkHere,
@@ -313,181 +317,194 @@ export function StatusCard({
 
   return (
     <div className="bg-zinc-900/95 backdrop-blur-md border border-zinc-700/80 rounded-3xl p-4 shadow-2xl text-zinc-100">
-      <div className="w-10 h-1 bg-zinc-700 rounded-full mx-auto mb-2.5" />
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={expanded}
+        className="w-full text-left cursor-pointer md:cursor-default focus:outline-none"
+      >
+        <div className="mx-auto w-10 h-1.5 rounded-full bg-zinc-700 mb-2" />
 
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span
-            className="w-4 h-4 rounded-full shrink-0 shadow-sm"
-            style={{ backgroundColor: style.color }}
-          />
-          <div className="min-w-0">
-            <div className="text-base font-extrabold leading-tight truncate">
-              {loading ? 'ACTUALIZANDO...' : data.headline}
-            </div>
-            <div className="text-xs text-zinc-300 mt-0.5 line-clamp-2">
-              {data.subheadline}
-            </div>
-          </div>
-        </div>
-        <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-200 shrink-0">
-          {data.query.buenosAiresTime} hs
-        </span>
-      </div>
-
-      {displayedSides.length > 0 && (
-        <>
-          <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
-            {displayedSides.map((side) => {
-              const lbl = sideStatusLabel(
-                side.status,
-                side.isMetered,
-                side.meteredSource
-              );
-              return (
-                <div
-                  key={side.segmentId}
-                  className="rounded-xl bg-zinc-800/90 px-2.5 py-2 border border-zinc-700/70"
-                >
-                  <div className="text-zinc-400 capitalize">
-                    Mano {side.side} ({side.parity})
-                  </div>
-                  <div className={`font-bold mt-0.5 flex items-center gap-1.5 ${lbl.cls}`}>
-                    <span
-                      className="inline-block w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: lbl.color }}
-                    />
-                    <span>{lbl.text} · {side.distanceMeters} m</span>
-                  </div>
-                  {lbl.isEstimatedMetered && (
-                    <EstimatedMeteredBadge variant="floating" />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          {hasEstimatedMeteredSide && <EstimatedMeteredNotice variant="floating" />}
-        </>
-      )}
-
-      <div className="mt-2.5 flex flex-col gap-1.5 text-xs">
-        {data.overallStatus === 'OUTSIDE_CABA' && onJumpToCaba && (
-          <button
-            onClick={onJumpToCaba}
-            className="mb-1 w-full py-2.5 px-3 rounded-xl bg-emerald-500 text-zinc-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer hover:bg-emerald-400 shadow-md"
-          >
-            <MapPin className="w-4 h-4" /> Estás fuera de CABA · Simular en Buenos Aires
-          </button>
-        )}
-
-        {data.nearestAllowedAlternative && onSelectAlternative && (
-          <button
-            onClick={() => onSelectAlternative(data.nearestAllowedAlternative!)}
-            className="w-full py-2 px-3 rounded-xl bg-emerald-950/80 border border-emerald-500/60 text-emerald-200 font-semibold text-xs flex items-center justify-between gap-2 cursor-pointer hover:bg-emerald-900/70"
-          >
-            <span className="flex items-center gap-1.5 truncate">
-              <Lightbulb className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              Permitido a {Math.round(data.nearestAllowedAlternative.distanceMeters)} m:{' '}
-              {data.nearestAllowedAlternative.streetName}{' '}
-              {data.nearestAllowedAlternative.addressRange}
-            </span>
-            <span className="text-emerald-400 font-bold shrink-0">Ir →</span>
-          </button>
-        )}
-
-        {data.nextChangeText && (
-          <div
-            className={`flex items-center gap-1.5 font-medium px-2.5 py-1.5 rounded-xl ${
-              data.isMeteredZone
-                ? 'bg-purple-950/70 border border-purple-700/60 text-purple-200'
-                : 'text-zinc-200'
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5 shrink-0" />
-            <span>{data.nextChangeText}</span>
-          </div>
-        )}
-
-        {data.restrictionAlerts.map((alert, idx) => (
-          <div
-            key={idx}
-            className="flex items-center gap-1.5 bg-amber-950/70 border border-amber-700/60 text-amber-200 px-2.5 py-1.5 rounded-xl font-medium"
-          >
-            <Bus className="w-3.5 h-3.5 shrink-0" />
-            <span>{alert}</span>
-          </div>
-        ))}
-
-        {data.nearCornerWarning && (
-          <div className="flex items-center gap-1.5 text-amber-300 font-medium">
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-            <span>Cerca de esquina: verificá ochava, senda peatonal y rampas.</span>
-          </div>
-        )}
-
-        {data.query.vehicle === 'moto' && data.nearestMotoBay && (
-          <div className="flex items-center gap-1.5 text-cyan-300 font-medium">
-            <Bike className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              Estacionamiento motos a {Math.round(data.nearestMotoBay.distanceMeters)} m:{' '}
-              {data.nearestMotoBay.street} ({data.nearestMotoBay.address})
-            </span>
-          </div>
-        )}
-
-        {/* Estacioné acá / Vehículo guardado */}
-        {data.overallStatus !== 'OUTSIDE_CABA' && (
-          <div className="pt-1.5 border-t border-zinc-800 flex items-center justify-between gap-2">
-            {parkedVehicle ? (
-              <div className="flex items-center justify-between gap-2 w-full">
-                <button
-                  onClick={onGoToParked}
-                  className="text-xs font-semibold text-indigo-300 hover:text-indigo-200 flex items-center gap-1.5 truncate cursor-pointer"
-                >
-                  <ParkingSquare className="w-4 h-4 shrink-0" />
-                  <span className="truncate">
-                    Guardado: {parkedVehicle.streetLabel}
-                  </span>
-                </button>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {onParkHere && (
-                    <button
-                      onClick={onParkHere}
-                      className="px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 font-semibold cursor-pointer hover:bg-zinc-700"
-                    >
-                      Actualizar
-                    </button>
-                  )}
-                  {onClearParked && (
-                    <button
-                      onClick={onClearParked}
-                      className="p-1.5 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-400 hover:text-rose-300 cursor-pointer"
-                      title="Ya salí"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className="w-4 h-4 rounded-full shrink-0 shadow-sm"
+              style={{ backgroundColor: style.color }}
+            />
+            <div className="min-w-0">
+              <div className="text-base font-extrabold leading-tight truncate">
+                {loading ? 'ACTUALIZANDO...' : data.headline}
               </div>
-            ) : (
-              onParkHere && (
-                <button
-                  onClick={onParkHere}
-                  className="w-full py-1.5 px-3 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 text-white font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <ParkingSquare className="w-4 h-4" /> Estacioné acá (guardar ubicación)
-                </button>
-              )
-            )}
+              <div
+                className={`text-xs text-zinc-300 mt-0.5 ${
+                  expanded ? 'line-clamp-2' : 'max-md:line-clamp-1 md:line-clamp-2'
+                }`}
+              >
+                {data.subheadline}
+              </div>
+            </div>
           </div>
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-200 shrink-0">
+            {data.query.buenosAiresTime} hs
+          </span>
+        </div>
+      </button>
+
+      <div className={expanded ? 'block' : 'hidden md:block'}>
+        {displayedSides.length > 0 && (
+          <>
+            <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
+              {displayedSides.map((side) => {
+                const lbl = sideStatusLabel(
+                  side.status,
+                  side.isMetered,
+                  side.meteredSource
+                );
+                return (
+                  <div
+                    key={side.segmentId}
+                    className="rounded-xl bg-zinc-800/90 px-2.5 py-2 border border-zinc-700/70"
+                  >
+                    <div className="text-zinc-400 capitalize">
+                      Mano {side.side} ({side.parity})
+                    </div>
+                    <div className={`font-bold mt-0.5 flex items-center gap-1.5 ${lbl.cls}`}>
+                      <span
+                        className="inline-block w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: lbl.color }}
+                      />
+                      <span>{lbl.text} · {side.distanceMeters} m</span>
+                    </div>
+                    {lbl.isEstimatedMetered && (
+                      <EstimatedMeteredBadge variant="floating" />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {hasEstimatedMeteredSide && <EstimatedMeteredNotice variant="floating" />}
+          </>
         )}
 
-        <p className="text-xs text-zinc-400">
-          ⚠️ Tocá los íconos del mapa (🚌, ♿, 🚕, 🚑, ⏱️ P$) para ver detalles. La cartelería física siempre manda.
-        </p>
+        <div className="mt-2.5 flex flex-col gap-1.5 text-xs">
+          {data.overallStatus === 'OUTSIDE_CABA' && onJumpToCaba && (
+            <button
+              onClick={onJumpToCaba}
+              className="mb-1 w-full py-2.5 px-3 rounded-xl bg-emerald-500 text-zinc-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer hover:bg-emerald-400 shadow-md"
+            >
+              <MapPin className="w-4 h-4" /> Estás fuera de CABA · Simular en Buenos Aires
+            </button>
+          )}
 
-        <div className="flex justify-end">
-          <ReportButton data={data} />
+          {data.nearestAllowedAlternative && onSelectAlternative && (
+            <button
+              onClick={() => onSelectAlternative(data.nearestAllowedAlternative!)}
+              className="w-full py-2 px-3 rounded-xl bg-emerald-950/80 border border-emerald-500/60 text-emerald-200 font-semibold text-xs flex items-center justify-between gap-2 cursor-pointer hover:bg-emerald-900/70"
+            >
+              <span className="flex items-center gap-1.5 truncate">
+                <Lightbulb className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                Permitido a {Math.round(data.nearestAllowedAlternative.distanceMeters)} m:{' '}
+                {data.nearestAllowedAlternative.streetName}{' '}
+                {data.nearestAllowedAlternative.addressRange}
+              </span>
+              <span className="text-emerald-400 font-bold shrink-0">Ir →</span>
+            </button>
+          )}
+
+          {data.nextChangeText && (
+            <div
+              className={`flex items-center gap-1.5 font-medium px-2.5 py-1.5 rounded-xl ${
+                data.isMeteredZone
+                  ? 'bg-purple-950/70 border border-purple-700/60 text-purple-200'
+                  : 'text-zinc-200'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span>{data.nextChangeText}</span>
+            </div>
+          )}
+
+          {data.restrictionAlerts.map((alert, idx) => (
+            <div
+              key={idx}
+              className="flex items-center gap-1.5 bg-amber-950/70 border border-amber-700/60 text-amber-200 px-2.5 py-1.5 rounded-xl font-medium"
+            >
+              <Bus className="w-3.5 h-3.5 shrink-0" />
+              <span>{alert}</span>
+            </div>
+          ))}
+
+          {data.nearCornerWarning && (
+            <div className="flex items-center gap-1.5 text-amber-300 font-medium">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>Cerca de esquina: verificá ochava, senda peatonal y rampas.</span>
+            </div>
+          )}
+
+          {data.query.vehicle === 'moto' && data.nearestMotoBay && (
+            <div className="flex items-center gap-1.5 text-cyan-300 font-medium">
+              <Bike className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Estacionamiento motos a {Math.round(data.nearestMotoBay.distanceMeters)} m:{' '}
+                {data.nearestMotoBay.street} ({data.nearestMotoBay.address})
+              </span>
+            </div>
+          )}
+
+          {/* Estacioné acá / Vehículo guardado */}
+          {data.overallStatus !== 'OUTSIDE_CABA' && (
+            <div className="pt-1.5 border-t border-zinc-800 flex items-center justify-between gap-2">
+              {parkedVehicle ? (
+                <div className="flex items-center justify-between gap-2 w-full">
+                  <button
+                    onClick={onGoToParked}
+                    className="text-xs font-semibold text-indigo-300 hover:text-indigo-200 flex items-center gap-1.5 truncate cursor-pointer"
+                  >
+                    <ParkingSquare className="w-4 h-4 shrink-0" />
+                    <span className="truncate">
+                      Guardado: {parkedVehicle.streetLabel}
+                    </span>
+                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {onParkHere && (
+                      <button
+                        onClick={onParkHere}
+                        className="px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 font-semibold cursor-pointer hover:bg-zinc-700"
+                      >
+                        Actualizar
+                      </button>
+                    )}
+                    {onClearParked && (
+                      <button
+                        onClick={onClearParked}
+                        className="p-1.5 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-400 hover:text-rose-300 cursor-pointer"
+                        title="Ya salí"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                onParkHere && (
+                  <button
+                    onClick={onParkHere}
+                    className="w-full py-1.5 px-3 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 text-white font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <ParkingSquare className="w-4 h-4" /> Estacioné acá (guardar ubicación)
+                  </button>
+                )
+              )}
+            </div>
+          )}
+
+          <p className="text-xs text-zinc-400">
+            ⚠️ Tocá los íconos del mapa (🚌, ♿, 🚕, 🚑, ⏱️ P$) para ver detalles. La cartelería física siempre manda.
+          </p>
+
+          <div className="flex justify-end">
+            <ReportButton data={data} />
+          </div>
         </div>
       </div>
     </div>

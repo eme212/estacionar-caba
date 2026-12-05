@@ -1,7 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bike,
   Car,
+  ChevronDown,
   Crosshair,
   LayoutPanelTop,
   Map as MapIcon,
@@ -56,9 +57,37 @@ export function App() {
     taxis: true,
   });
   const [recenterSignal, setRecenterSignal] = useState(0);
+  const [cardExpanded, setCardExpanded] = useState(false);
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const presetsRef = useRef<HTMLDivElement | null>(null);
   const [data, setData] = useState<ParkingCheckResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      '--card-h',
+      cardExpanded ? '72dvh' : '18dvh'
+    );
+  }, [cardExpanded]);
+
+  useEffect(() => {
+    if (!presetsOpen) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (presetsRef.current && !presetsRef.current.contains(e.target as Node)) {
+        setPresetsOpen(false);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPresetsOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [presetsOpen]);
 
   const fetchParking = useCallback(async () => {
     setLoading(true);
@@ -156,7 +185,13 @@ export function App() {
       )}
 
       {/* Map Container */}
-      <div className={`relative flex-1 min-h-0 ${layoutMode === 'floating' ? 'layout-floating' : 'layout-hero'}`}>
+      <div
+        className={`relative flex-1 min-h-0 ${
+          layoutMode === 'floating'
+            ? `layout-floating ${cardExpanded ? 'card-expanded' : ''}`
+            : 'layout-hero'
+        }`}
+      >
         <Suspense
           fallback={
             <div className="w-full h-full flex items-center justify-center bg-zinc-900 text-zinc-400 text-sm">
@@ -231,14 +266,14 @@ export function App() {
             <AddressSearch onSelect={handleSelectAddress} />
 
             {/* Mode, Time & Layer Toggles */}
-            <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+            <div className="pointer-events-auto flex max-md:flex-nowrap md:flex-wrap overflow-x-auto no-scrollbar snap-x snap-mandatory max-md:pb-1 items-center gap-1.5">
               <button
                 onClick={() =>
                   mode === 'gps'
                     ? setSimulatedPosition(position.lat, position.lng)
                     : requestGps()
                 }
-                className={`text-xs font-semibold px-2.5 py-1 rounded-full border cursor-pointer flex items-center gap-1 ${
+                className={`snap-start shrink-0 whitespace-nowrap text-xs font-semibold px-2.5 py-1 rounded-full border cursor-pointer flex items-center gap-1 ${
                   mode === 'gps'
                     ? 'bg-emerald-950/90 border-emerald-500/60 text-emerald-300'
                     : 'bg-sky-950/90 border-sky-500/60 text-sky-300'
@@ -251,7 +286,7 @@ export function App() {
               <select
                 value={timePreset}
                 onChange={(e) => setTimePreset(e.target.value as TimePreset)}
-                className="text-xs font-medium px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700 text-zinc-200 cursor-pointer"
+                className="snap-start shrink-0 text-xs font-medium px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700 text-zinc-200 cursor-pointer"
                 aria-label="Horario de consulta"
               >
                 <option value="now">Hora actual</option>
@@ -262,7 +297,7 @@ export function App() {
 
               <button
                 onClick={() => toggleLayer('busStops')}
-                className={`text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
+                className={`snap-start shrink-0 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
                   layers.busStops
                     ? 'bg-sky-950/90 border-sky-500/70 text-sky-200'
                     : 'bg-zinc-900/80 border-zinc-700 text-zinc-400'
@@ -272,7 +307,7 @@ export function App() {
               </button>
               <button
                 onClick={() => toggleLayer('ramps')}
-                className={`text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
+                className={`snap-start shrink-0 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
                   layers.ramps
                     ? 'bg-blue-950/90 border-blue-500/70 text-blue-200'
                     : 'bg-zinc-900/80 border-zinc-700 text-zinc-400'
@@ -282,7 +317,7 @@ export function App() {
               </button>
               <button
                 onClick={() => toggleLayer('hospitals')}
-                className={`text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
+                className={`snap-start shrink-0 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
                   layers.hospitals
                     ? 'bg-red-950/90 border-red-500/70 text-red-200'
                     : 'bg-zinc-900/80 border-zinc-700 text-zinc-400'
@@ -292,7 +327,7 @@ export function App() {
               </button>
               <button
                 onClick={() => toggleLayer('taxis')}
-                className={`text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
+                className={`snap-start shrink-0 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
                   layers.taxis
                     ? 'bg-yellow-950/90 border-yellow-500/70 text-yellow-200'
                     : 'bg-zinc-900/80 border-zinc-700 text-zinc-400'
@@ -304,27 +339,55 @@ export function App() {
 
             {/* CABA Quick Presets */}
             {(mode === 'sim' || data?.overallStatus === 'OUTSIDE_CABA') && (
-              <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
-                {CABA_PRESETS.map((p) => (
-                  <button
-                    key={p.label}
-                    onClick={() => setSimulatedPosition(p.lat, p.lng)}
-                    className="text-xs px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700 text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+              <div ref={presetsRef} className="pointer-events-auto relative w-fit">
+                <button
+                  type="button"
+                  onClick={() => setPresetsOpen((prev) => !prev)}
+                  aria-expanded={presetsOpen}
+                  aria-haspopup="menu"
+                  className="snap-start shrink-0 whitespace-nowrap text-xs font-semibold px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700 text-zinc-200 hover:bg-zinc-800 cursor-pointer flex items-center gap-1"
+                >
+                  📍 Pruebas CABA
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${
+                      presetsOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {presetsOpen && (
+                  <div
+                    role="menu"
+                    className="absolute left-0 mt-1.5 w-56 rounded-2xl bg-zinc-900/95 backdrop-blur-md border border-zinc-700 shadow-2xl p-1.5 z-30 flex flex-col gap-0.5"
                   >
-                    📍 {p.label}
-                  </button>
-                ))}
+                    {CABA_PRESETS.map((p) => (
+                      <button
+                        key={p.label}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setSimulatedPosition(p.lat, p.lng);
+                          setPresetsOpen(false);
+                        }}
+                        className="w-full text-left text-xs px-2.5 py-2 rounded-xl text-zinc-200 hover:bg-zinc-800 cursor-pointer flex items-center gap-1.5"
+                      >
+                        <span>📍</span>
+                        <span>{p.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
-            <div className="pointer-events-none flex flex-wrap items-center gap-1.5">
-              <span className="text-xs px-2 py-0.5 rounded-full bg-zinc-950/85 border border-zinc-700 text-emerald-400 font-semibold">
+            <div className="pointer-events-auto w-fit max-w-full flex max-md:flex-nowrap md:flex-wrap overflow-x-auto no-scrollbar snap-x snap-mandatory max-md:pb-1 items-center gap-1.5">
+              <span className="snap-start shrink-0 whitespace-nowrap text-xs px-2 py-0.5 rounded-full bg-zinc-950/85 border border-zinc-700 text-emerald-400 font-semibold">
                 ● Permitido
               </span>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-zinc-950/85 border border-purple-500/60 text-purple-300 font-semibold">
+              <span className="snap-start shrink-0 whitespace-nowrap text-xs px-2 py-0.5 rounded-full bg-zinc-950/85 border border-purple-500/60 text-purple-300 font-semibold">
                 ● Parquímetro (tiempo)
               </span>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-zinc-950/85 border border-zinc-700 text-rose-400 font-semibold">
+              <span className="snap-start shrink-0 whitespace-nowrap text-xs px-2 py-0.5 rounded-full bg-zinc-950/85 border border-zinc-700 text-rose-400 font-semibold">
                 ● Prohibido
               </span>
             </div>
@@ -335,7 +398,11 @@ export function App() {
         <button
           onClick={() => setRecenterSignal((s) => s + 1)}
           className={`absolute z-10 w-10 h-10 rounded-full bg-zinc-900/90 border border-zinc-700 text-zinc-100 flex items-center justify-center shadow-lg cursor-pointer hover:bg-zinc-800 ${
-            layoutMode === 'floating' ? 'right-14 bottom-[calc(var(--card-h)+1.5rem)] md:right-3 md:bottom-76' : 'right-3 bottom-24'
+            layoutMode === 'floating'
+              ? `right-14 bottom-[calc(var(--card-h)+1.5rem)] md:right-3 md:bottom-76 ${
+                  cardExpanded ? 'max-md:hidden' : ''
+                }`
+              : 'right-3 bottom-24'
           }`}
           title="Centrar mapa"
         >
@@ -351,13 +418,19 @@ export function App() {
 
         {/* Floating Bottom Card (Propuesta B) */}
         {layoutMode === 'floating' && (
-          <div className="absolute bottom-3 left-3 right-3 z-10 max-w-md lg:max-w-xl mx-auto max-md:max-h-[var(--card-h)] max-md:overflow-y-auto max-md:rounded-3xl">
+          <div
+            className={`absolute bottom-3 left-3 right-3 z-10 max-w-md lg:max-w-xl mx-auto max-md:overflow-y-auto max-md:rounded-3xl ${
+              cardExpanded ? 'max-md:max-h-[72dvh]' : 'max-md:max-h-[18dvh]'
+            }`}
+          >
             <StatusCard
               data={data}
               loading={loading}
               accuracy={mode === 'gps' ? position.accuracy : null}
               variant="floating"
               parkedVehicle={parked}
+              expanded={cardExpanded}
+              onToggle={() => setCardExpanded((prev) => !prev)}
               onJumpToCaba={() => setSimulatedPosition(-34.590907, -58.384079)}
               onSelectAlternative={handleSelectAlternative}
               onParkHere={() => markParkedHere(position.lat, position.lng, data)}

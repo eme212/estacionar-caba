@@ -33,6 +33,14 @@ body,
   animation: gps-pulse 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Popups seguros del mapa */
 .parking-popup .maplibregl-popup-content {
   background: #ffffff;
@@ -94,5 +102,11 @@ body,
 
   .layout-floating .maplibregl-ctrl-bottom-left {
     max-width: calc(100vw - 5rem);
+  }
+
+  .layout-floating.card-expanded .maplibregl-ctrl-bottom-right,
+  .layout-floating.card-expanded .maplibregl-ctrl-bottom-left {
+    opacity: 0;
+    pointer-events: none;
   }
 }
