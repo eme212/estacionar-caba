@@ -14,6 +14,7 @@ import type {
   VehicleType,
 } from '@estacionar-caba/shared';
 import { AddressSearch } from './components/AddressSearch';
+import { LegalDisclaimerModal } from './components/LegalDisclaimerModal';
 import type { MapLayerVisibility } from './components/ParkingMap';
 import { StatusCard } from './components/StatusCards';
 import { useGeolocation } from './hooks/useGeolocation';
@@ -368,6 +369,7 @@ export function App() {
           </div>
         )}
       </div>
+      <LegalDisclaimerModal />
     </div>
   );
 }
