@@ -12,6 +12,72 @@ Instrucciones generales (leer antes de cada tarea):
 
 ---
 
+## Tarea 0 (prioridad 1): mapa moderno con OpenFreeMap
+
+Objetivo: reemplazar el mapa raster viejo de OpenStreetMap por un mapa vectorial moderno, gratis y sin API key, y pulir lo visual del mapa.
+
+Por qué OpenFreeMap y no Google Maps ni CARTO:
+- Google Maps cobra, pide cuenta de facturación con tarjeta y obligaría a reescribir el mapa entero (hoy es MapLibre).
+- CARTO ahora pide API key y tiene tope de uso comercial.
+- OpenFreeMap: sin registro, sin API key, sin límite de vistas, uso comercial permitido; solo exige atribución (https://openfreemap.org). Funciona directo con MapLibre.
+- Además, `tile.openstreetmap.org` (lo que se usa hoy) no está pensado para apps en producción y su política de uso puede bloquearnos.
+
+Archivo: `apps/web/src/components/ParkingMap.tsx`. No tocar la lógica de datos ni `packages/`.
+
+### 0.1 Cambiar el estilo base
+- Borrar la constante `OSM_RASTER_STYLE` (líneas ~43-67).
+- Agregar arriba:
+  ```ts
+  // Estilos disponibles: positron (claro), liberty (colorido), bright, dark, fiord
+  const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
+  ```
+- En `new maplibregl.Map({...})` usar `style: MAP_STYLE_URL`.
+- Elegido `positron` porque es neutro y hace resaltar los colores de estado de las cuadras; además se lee mejor al sol en el celular. `dark` también funciona (verificado) si se prefiere que combine con la UI oscura.
+- Mantener el `AttributionControl` (compacto): la atribución de OpenFreeMap/OpenMapTiles/OSM viene en el estilo y es obligatoria.
+
+### 0.2 Las cuadras coloreadas debajo de los nombres de calles
+- Con un estilo vectorial, las capas que agregamos quedan encima de las etiquetas y tapan los nombres. Dentro de `map.on('load', ...)`, antes de los `addLayer`, buscar la primera capa de símbolos:
+  ```ts
+  const firstSymbolId = map.getStyle().layers?.find((l) => l.type === 'symbol')?.id;
+  ```
+  y pasar `firstSymbolId` como segundo argumento a los tres `map.addLayer(...)` (`parking-segments-glow`, `parking-segments-line`, `parking-segments-metered-dash`).
+- Actualizar el comentario "Halo de fondo para resaltar la calle sobre OpenStreetMap".
+
+### 0.3 Grosor de líneas según zoom
+- En `parking-segments-line`, reemplazar `'line-width': 5.5` por una interpolación:
+  `['interpolate', ['linear'], ['zoom'], 14, 2, 16, 4, 18, 8]`.
+- En `parking-segments-glow`: `['interpolate', ['linear'], ['zoom'], 14, 5, 16, 9, 18, 16]`.
+- En `parking-segments-metered-dash`: `['interpolate', ['linear'], ['zoom'], 14, 1, 18, 3]`.
+
+### 0.4 Paleta de estados con mejor contraste
+Usar los mismos colores en el mapa y en las tarjetas (`StatusCards.tsx`), definidos una sola vez en un archivo nuevo `apps/web/src/statusColors.ts` y exportados:
+- ALLOWED: `#16a34a`
+- METERED: `#7c3aed`
+- CONDITIONAL: `#d97706`
+- FORBIDDEN: `#dc2626`
+- OUTSIDE_CABA / sin dato: `#64748b`
+El `match` de `line-color` del mapa tiene que leer de ese archivo. En `StatusCards.tsx` reemplazar solo los colores de estado; el resto del tema se mantiene igual.
+
+### 0.5 Popups seguros y prolijos
+- Hoy los popups usan `setHTML` con texto que viene de los datasets (calles, direcciones, nombres de hospitales). Cambiar `addMarker` para que reciba un `HTMLElement` armado con `document.createElement` y `textContent`, y usar `Popup.setDOMContent`. Así se evita inyección de HTML.
+- Darles a los popups una clase CSS (en `apps/web/src/index.css`) con: fondo blanco, `border-radius: 12px`, sombra suave, `font-size: 13px`, título en negrita y una línea de detalle en gris. Sacar los `style="color:#111;font-size:12px;"` inline.
+
+### 0.6 Controles
+- Agregar `new maplibregl.NavigationControl({ showCompass: false })` abajo a la derecha (zoom + / -).
+- Opcional: un botón "centrar en mi ubicación" que haga `map.easeTo({ center: [position.lng, position.lat], zoom: 17.2 })`.
+
+### Cómo validar
+1. `npm run dev` y abrir `http://localhost:5173`.
+2. Buscar "Av. Corrientes 3200": el mapa se ve vectorial (calles nítidas al hacer zoom, sin pixelado), los nombres de calles se leen arriba de las líneas de colores.
+3. Buscar "Juncal 1800" un día hábil a las 11: línea violeta con punteado de parquímetro.
+4. Tocar un ícono de parada de colectivo: el popup se ve con el estilo nuevo y el texto correcto.
+5. Hacer zoom de 14 a 18: las líneas cambian de grosor.
+6. En el celular (o con DevTools en modo móvil), comprobar que la atribución se ve y no tapa controles.
+7. `npm test` y `npm run build` sin errores.
+8. Adjuntar al PR capturas de antes y después.
+
+---
+
 ## Tarea 1: botón "Reportar error"
 
 Objetivo: que cualquier usuario pueda avisar cuando la app se equivoca en una cuadra.
