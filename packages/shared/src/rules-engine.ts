@@ -423,6 +423,7 @@ export function buildParkingResponse(params: {
       parity: evaluation.parity,
       status: evaluation.status,
       isMetered: evaluation.isMetered,
+      meteredSource: evaluation.meteredSource,
       ruleText: evaluation.ruleText,
       scheduleText: evaluation.scheduleText,
       tarifa: evaluation.tarifa,

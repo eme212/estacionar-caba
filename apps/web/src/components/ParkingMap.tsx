@@ -375,13 +375,22 @@ export function ParkingMap({
             : 'bg-emerald-700 text-white border-purple-300'
         }`
       );
+      const isEstimatedBarrio = f.properties.meteredSource === 'barrio';
+      const popupLines = [`${f.properties.streetName} ${f.properties.addressRange}`];
+      if (isEstimatedBarrio) {
+        popupLines.push('Zona medida (estimada)');
+      }
+      const popupDetail = isEstimatedBarrio
+        ? 'Lun–Vie 08–20 hs · Sáb 08–13 hs · Este barrio pasó a estacionamiento medido en 2025; confirmá con el cartel o la app oficial'
+        : 'Lun–Vie 08–20 hs · Sáb 08–13 hs';
+
       addMarker(
         mid,
         el,
         createPopupContent(
           'Parquímetro (con tiempo)',
-          [`${f.properties.streetName} ${f.properties.addressRange}`],
-          'Lun–Vie 08–20 hs · Sáb 08–13 hs'
+          popupLines,
+          popupDetail
         )
       );
     }

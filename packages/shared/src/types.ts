@@ -153,6 +153,7 @@ export interface NearbyGeoFeature {
     parity: string;
     status: ParkingStatus;
     isMetered: boolean;
+    meteredSource: SideEvaluation['meteredSource'];
     ruleText: string;
     scheduleText: string;
     tarifa: string;
