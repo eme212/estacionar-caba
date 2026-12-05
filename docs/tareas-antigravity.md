@@ -169,3 +169,38 @@ Ya existe; queda arriba. Confirmar que sigue visible cuando la fila está con sc
 5. En la vista del Microcentro, los íconos ⏱️ P$ no aparecen con zoom 15. Al hacer zoom a 17+ aparecen.
 6. En escritorio no cambia nada: todo sigue como está.
 7. `npm test` y `npm run build` OK.
+
+## Tarea 7: panel lateral en escritorio, cajones de motos resaltados, botón de reportar siempre visible
+
+Objetivo: en pantallas anchas el mapa queda libre y el status va en un panel lateral a la izquierda. Además, cuando el vehículo es moto se resaltan los cajones exclusivos de motos cercanos (son gratis, los de P$ no lo son). Y el botón "¿Está mal? Reportalo" también se ve en la tarjeta compacta del celular, sin tener que expandirla.
+
+Archivos: `apps/web/src/App.tsx`, `apps/web/src/components/StatusCards.tsx`, `apps/web/src/components/ParkingMap.tsx`, `apps/web/src/index.css`. No tocar `packages/shared`, `scripts/` ni `data/`.
+
+Nota: ya se cambió en el motor el texto de modo Moto en zona tarifada (ahora dice "Zona tarifada: las motos pagan tarifa propia (confirmá en la app oficial o en el cartel). Mirá cajones exclusivos cercanos."). Esta tarea NO toca ese texto.
+
+### 7.1 Panel lateral en escritorio (md+)
+En `App.tsx`, cuando `layoutMode === 'floating'` y la pantalla tenga `md:` o más:
+- El `div` que envuelve el `StatusCard` floating pasa a estar posicionado como `md:left-3 md:top-3 md:bottom-3 md:right-auto md:w-[380px] md:max-w-[380px] md:max-h-[calc(100dvh-1.5rem)] md:rounded-2xl md:overflow-y-auto` y en celular queda como está hoy (bottom sheet).
+- En `md:` el contenedor queda posicionado a la izquierda, no abajo al medio.
+- Ocultar el handle de colapsar en `md:` (`md:hidden`).
+- En `md:` el botón de recentrar vuelve a estar en `md:bottom-3 md:right-3`.
+- El mapa tiene que recentrar el GPS dentro del área visible: en `ParkingMap.tsx`, pasar un `padding` a `map.easeTo` y `map.flyTo` que compense el panel: `padding: { left: window.innerWidth >= 768 ? 400 : 0, right: 0, top: 0, bottom: 0 }`. Aplicar el mismo padding al llamado inicial de `new maplibregl.Map({...})` (con `fitBounds` si hace falta) y al botón recentrar.
+
+### 7.2 Cajones exclusivos de motos resaltados en modo Moto
+En `ParkingMap.tsx`, los íconos 🏍️ M (bucle `if (vehicle === 'moto') { for (const mb of nearbyMotoBays) ... }`):
+- En modo Moto, el badge del cajón pasa a ser más grande y con fondo cian más saturado: `bg-cyan-400 text-zinc-950 border-2 border-white text-xs font-extrabold shadow-lg px-2.5 py-1 rounded-xl` (hoy es `text-xs`). Agregarle un `ring-2 ring-cyan-200 ring-offset-1 ring-offset-zinc-900` para que se vea sobre el mapa.
+- En modo Moto, si el cajón más cercano (`nearbyMotoBays[0]`) está a 250 m o menos, mostrar en la tarjeta (en `StatusCards.tsx`) una "chip" nueva verde que diga "🏍️ Cajón de motos a X m: {street}" encima del mensaje de parquímetro. Si está más lejos, no mostrarla.
+- En modo Auto no cambia nada.
+
+### 7.3 Botón "¿Está mal? Reportalo" también en la tarjeta compacta
+En `StatusCards.tsx`, variante floating:
+- Cuando `expanded === false`, mover una versión chica del `ReportButton` al borde superior derecho del header colapsado (al lado del horario de la derecha), con `className="text-[10px] text-white/70 underline underline-offset-2"`.
+- Cuando `expanded === true`, el `ReportButton` grande sigue al final. En modo expandido NO mostrar el chico.
+
+### Cómo validar
+1. `npm run dev`, DevTools, iPhone SE: todo sigue como la Tarea 6, el botón de reportar aparece también cuando la tarjeta está colapsada.
+2. iPad landscape (1180 x 820): se ve un panel a la izquierda de 380 px y el mapa a la derecha; recentrar centra el GPS en la zona del mapa, no debajo del panel.
+3. Monitor 1920 x 1080: igual que iPad. La tarjeta no tapa el mapa en ningún momento.
+4. En modo Moto cerca de Juncal 1800 un martes a las 11, aparece el chip "🏍️ Cajón de motos a X m" y el mensaje del motor dice "Zona tarifada: las motos pagan tarifa propia".
+5. `npm test` y `npm run build` OK.
+

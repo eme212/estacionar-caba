@@ -150,3 +150,12 @@ test('Tramo en barrio medido (sin TARIFADO en dataset) se trata como parquímetr
   });
   assert.equal(resp.nearbySegments.features[0]?.properties.meteredSource, 'barrio');
 });
+
+test('Moto en zona tarifada activa: el texto aclara que también pagan tarifa propia', () => {
+  const seg = makeSegment({ calle: 'VIAMONTE', tarifa: 'TARIFADO' });
+  const day = evaluateSegment(seg, 3, 'moto', new Date('2026-05-12T11:00:00-03:00'));
+  assert.equal(day.isMetered, true);
+  assert.notEqual(day.status, 'METERED');
+  assert.match(day.nextChangeText ?? '', /motos pagan tarifa propia/i);
+  assert.doesNotMatch(day.nextChangeText ?? '', /para autos/i);
+});

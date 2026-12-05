@@ -206,8 +206,10 @@ export function evaluateSegment(
       }
       nextChangeText = metered.nextFreeText;
     } else {
+      // Las motos también pagan en zona tarifada (tarifa propia). Los cajones
+      // exclusivos de motos siguen siendo gratis; se muestran aparte.
       nextChangeText = metered.active
-        ? 'Zona con parquímetro para autos (motos: verificá cajón exclusivo o cartel)'
+        ? 'Zona tarifada: las motos pagan tarifa propia (confirmá en la app oficial o en el cartel). Mirá cajones exclusivos cercanos.'
         : metered.nextFreeText;
     }
   }
