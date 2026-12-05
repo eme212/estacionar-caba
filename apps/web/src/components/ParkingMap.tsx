@@ -25,6 +25,7 @@ interface ParkingMapProps {
   position: GeoPosition;
   mode: LocationMode;
   vehicle: VehicleType;
+  hasSidePanel?: boolean;
   layers: MapLayerVisibility;
   nearbySegments: {
     type: 'FeatureCollection';
@@ -97,10 +98,20 @@ function getSegmentMidpoint(coords: [number, number][][]): [number, number] | nu
   return firstLine[Math.floor(firstLine.length / 2)];
 }
 
+function getMapPadding(hasSidePanel: boolean): maplibregl.PaddingOptions {
+  return {
+    left: hasSidePanel && window.innerWidth >= 768 ? 400 : 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+  };
+}
+
 export function ParkingMap({
   position,
   mode,
   vehicle,
+  hasSidePanel = true,
   layers,
   nearbySegments,
   nearestAllowedAlternative,
@@ -126,6 +137,8 @@ export function ParkingMap({
   onMapPickRef.current = onMapPick;
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const hasSidePanelRef = useRef(hasSidePanel);
+  hasSidePanelRef.current = hasSidePanel;
 
   const redrawMetered = useCallback(() => {
     const map = mapRef.current;
@@ -206,6 +219,11 @@ export function ParkingMap({
       zoom: 17.2,
       pitch: 0,
       attributionControl: false,
+    });
+    map.jumpTo({
+      center: [position.lng, position.lat],
+      zoom: 17.2,
+      padding: getMapPadding(hasSidePanelRef.current),
     });
 
     map.addControl(
@@ -362,10 +380,16 @@ export function ParkingMap({
     map.on('zoomend', redrawMetered);
     map.on('moveend', redrawMetered);
 
+    const handleResize = () => {
+      map.setPadding(getMapPadding(hasSidePanelRef.current));
+    };
+    window.addEventListener('resize', handleResize);
+
     mapRef.current = map;
     userMarkerRef.current = marker;
 
     return () => {
+      window.removeEventListener('resize', handleResize);
       map.off('zoomend', redrawMetered);
       map.off('moveend', redrawMetered);
       overlayMarkersRef.current.forEach((m) => m.remove());
@@ -388,9 +412,10 @@ export function ParkingMap({
     marker.setLngLat([position.lng, position.lat]);
     map.easeTo({
       center: [position.lng, position.lat],
+      padding: getMapPadding(hasSidePanel),
       duration: 450,
     });
-  }, [position.lat, position.lng, recenterSignal]);
+  }, [position.lat, position.lng, recenterSignal, hasSidePanel]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -523,7 +548,7 @@ export function ParkingMap({
         const el = makePointBadge(
           '🏍️ M',
           `Estacionamiento motos: ${mb.street}`,
-          'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-cyan-500 text-zinc-950 border-2 border-white text-xs font-extrabold shadow-md'
+          'inline-flex items-center gap-1 bg-cyan-400 text-zinc-950 border-2 border-white text-xs font-extrabold shadow-lg px-2.5 py-1 rounded-xl ring-2 ring-cyan-200 ring-offset-1 ring-offset-zinc-900'
         );
         addMarker(
           mb.coords,

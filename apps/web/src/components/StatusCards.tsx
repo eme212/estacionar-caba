@@ -196,6 +196,12 @@ export function StatusCard({
   const hasEstimatedMeteredSide = displayedSides.some(
     (side) => side.meteredSource === 'barrio'
   );
+  const closeMotoBay =
+    data.query.vehicle === 'moto' &&
+    data.nearbyMotoBays[0] &&
+    data.nearbyMotoBays[0].distanceMeters <= 250
+      ? data.nearbyMotoBays[0]
+      : null;
 
   if (variant === 'hero') {
     return (
@@ -230,6 +236,15 @@ export function StatusCard({
             </p>
           </div>
         </div>
+
+        {closeMotoBay && (
+          <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-500 text-zinc-950">
+            <span>
+              🏍️ Cajón de motos a {Math.round(closeMotoBay.distanceMeters)} m:{' '}
+              {closeMotoBay.street}
+            </span>
+          </div>
+        )}
 
         {data.nextChangeText && (
           <div className="mt-2 flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-xl bg-black/20">
@@ -316,23 +331,31 @@ export function StatusCard({
   }
 
   return (
-    <div className="bg-zinc-900/95 backdrop-blur-md border border-zinc-700/80 rounded-3xl p-4 shadow-2xl text-zinc-100">
+    <div className="bg-zinc-900/95 backdrop-blur-md border border-zinc-700/80 rounded-3xl md:rounded-2xl p-4 shadow-2xl text-zinc-100 pointer-events-auto">
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={expanded}
-        className="w-full text-left cursor-pointer md:cursor-default focus:outline-none"
+        aria-label={expanded ? 'Contraer tarjeta' : 'Expandir tarjeta'}
+        className="w-full flex justify-center pb-2 cursor-pointer md:hidden focus:outline-none"
       >
-        <div className="mx-auto w-10 h-1.5 rounded-full bg-zinc-700 mb-2" />
+        <span className="w-10 h-1.5 rounded-full bg-zinc-700" />
+      </button>
 
-        <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-2">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={expanded}
+          className="flex-1 min-w-0 text-left cursor-pointer md:cursor-default focus:outline-none"
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             <span
               className="w-4 h-4 rounded-full shrink-0 shadow-sm"
               style={{ backgroundColor: style.color }}
             />
             <div className="min-w-0">
-              <div className="text-base font-extrabold leading-tight truncate">
+              <div className="text-sm sm:text-base font-extrabold leading-tight truncate">
                 {loading ? 'ACTUALIZANDO...' : data.headline}
               </div>
               <div
@@ -344,11 +367,20 @@ export function StatusCard({
               </div>
             </div>
           </div>
-          <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-200 shrink-0">
+        </button>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {!expanded && (
+            <ReportButton
+              data={data}
+              className="md:hidden text-[10px] text-white/70 underline underline-offset-2 whitespace-nowrap"
+            />
+          )}
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-200">
             {data.query.buenosAiresTime} hs
           </span>
         </div>
-      </button>
+      </div>
 
       <div className={expanded ? 'block' : 'hidden md:block'}>
         {displayedSides.length > 0 && (
@@ -411,6 +443,15 @@ export function StatusCard({
             </button>
           )}
 
+          {closeMotoBay && (
+            <div className="flex items-center gap-1.5 bg-emerald-950/80 border border-emerald-500/60 text-emerald-200 px-2.5 py-1.5 rounded-xl font-semibold">
+              <span>
+                🏍️ Cajón de motos a {Math.round(closeMotoBay.distanceMeters)} m:{' '}
+                {closeMotoBay.street}
+              </span>
+            </div>
+          )}
+
           {data.nextChangeText && (
             <div
               className={`flex items-center gap-1.5 font-medium px-2.5 py-1.5 rounded-xl ${
@@ -441,7 +482,7 @@ export function StatusCard({
             </div>
           )}
 
-          {data.query.vehicle === 'moto' && data.nearestMotoBay && (
+          {!closeMotoBay && data.query.vehicle === 'moto' && data.nearestMotoBay && (
             <div className="flex items-center gap-1.5 text-cyan-300 font-medium">
               <Bike className="w-3.5 h-3.5 shrink-0" />
               <span>

@@ -74,11 +74,19 @@ body,
   margin-top: 2px;
 }
 
-/* Evitar solapamiento entre controles/atribución de MapLibre y la tarjeta inferior */
+/* Evitar solapamiento entre controles/atribución de MapLibre y la tarjeta/panel */
 @media (min-width: 768px) {
+  .layout-floating .maplibregl-ctrl-bottom-left {
+    left: 404px;
+  }
+
   .layout-floating .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib {
     box-sizing: border-box;
     max-width: 155px;
+  }
+
+  .layout-floating .maplibregl-ctrl-bottom-right {
+    bottom: 3.5rem;
   }
 }
 
