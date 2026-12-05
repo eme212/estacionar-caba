@@ -65,6 +65,12 @@ const ARGENTINA_HOLIDAYS: Record<string, string> = {
   '2027-12-25': 'Navidad',
 };
 
+/** Años que tienen feriados cargados en ARGENTINA_HOLIDAYS. */
+export function getHolidayYearsCovered(): number[] {
+  const years = new Set(Object.keys(ARGENTINA_HOLIDAYS).map((k) => Number(k.slice(0, 4))));
+  return [...years].sort((a, b) => a - b);
+}
+
 export interface BuenosAiresDateParts {
   dateKey: string;
   weekday: number; // 0 = Sunday, 6 = Saturday
