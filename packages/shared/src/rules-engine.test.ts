@@ -159,3 +159,17 @@ test('Moto en zona tarifada activa: el texto aclara que también pagan tarifa pr
   assert.match(day.nextChangeText ?? '', /motos pagan tarifa propia/i);
   assert.doesNotMatch(day.nextChangeText ?? '', /para autos/i);
 });
+
+test('Prohibición de días hábiles: sábado no muestra "Prohibido" a secas', () => {
+  const seg = makeSegment({
+    calle: 'CORRIENTES AV.',
+    tipoCalle: 'AVENIDA',
+    normativa: 'PROHIBIDO ESTACIONAR',
+    horarioNormativa: 'DIAS HABILES DE 7 A 21 HORAS',
+  });
+  // Sábado 2026-12-05 19:09 AR
+  const res = evaluateSegment(seg, 5, 'car', new Date('2026-12-05T19:09:00-03:00'));
+  assert.equal(res.status, 'ALLOWED');
+  assert.match(res.ruleText, /^Permitido ahora/);
+  assert.match(res.ruleText, /prohibido estacionar días hábiles/);
+});

@@ -1,0 +1,26 @@
+name: Refrescar datos (semanal)
+
+# Dispara un redeploy en Vercel; el build vuelve a bajar los datasets de BA Data.
+on:
+  schedule:
+    - cron: '0 7 * * 1' # lunes 07:00 UTC (04:00 hora de Argentina)
+  workflow_dispatch: {}
+
+jobs:
+  redeploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Llamar al Deploy Hook de Vercel
+        env:
+          HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::error::Falta el secret VERCEL_DEPLOY_HOOK"
+            exit 1
+          fi
+          code=$(curl -sS -o resp.txt -w '%{http_code}' -X POST "$HOOK")
+          cat resp.txt; echo
+          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+            echo "::error::El Deploy Hook devolvió HTTP $code"
+            exit 1
+          fi
