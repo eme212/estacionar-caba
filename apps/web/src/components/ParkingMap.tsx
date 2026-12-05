@@ -12,6 +12,7 @@ import type {
 } from '@estacionar-caba/shared';
 import type { GeoPosition, LocationMode } from '../hooks/useGeolocation';
 import type { ParkedRecord } from '../hooks/useParkedVehicle';
+import { STATUS_COLORS } from '../statusColors';
 
 export interface MapLayerVisibility {
   busStops: boolean;
@@ -40,42 +41,54 @@ interface ParkingMapProps {
   onMapPick: (lat: number, lng: number) => void;
 }
 
-const OSM_RASTER_STYLE: maplibregl.StyleSpecification = {
-  version: 8,
-  sources: {
-    osm: {
-      type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      attribution: '© OpenStreetMap contributors',
-    },
-  },
-  layers: [
-    {
-      id: 'osm-layer',
-      type: 'raster',
-      source: 'osm',
-      minzoom: 0,
-      maxzoom: 19,
-      paint: {
-        'raster-saturation': -0.35,
-        'raster-brightness-max': 0.86,
-        'raster-contrast': 0.12,
-      },
-    },
-  ],
-};
+// Estilos disponibles: positron (claro), liberty (colorido), bright, dark, fiord
+const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 
 function makePointBadge(
-  html: string,
+  badgeText: string,
   title: string,
-  className: string
+  badgeClassName: string
 ): HTMLElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.innerHTML = html;
-  el.title = title;
-  return el;
+  const wrapper = document.createElement('div');
+  wrapper.className = 'cursor-pointer';
+  wrapper.title = title;
+
+  const badge = document.createElement('span');
+  badge.className = badgeClassName;
+  badge.textContent = badgeText;
+  wrapper.appendChild(badge);
+  return wrapper;
+}
+
+function createPopupContent(
+  title: string,
+  lines: string[],
+  detail?: string | null
+): HTMLElement {
+  const container = document.createElement('div');
+  container.className = 'parking-popup-body';
+
+  const titleEl = document.createElement('div');
+  titleEl.className = 'parking-popup-title';
+  titleEl.textContent = title;
+  container.appendChild(titleEl);
+
+  for (const line of lines) {
+    if (!line) continue;
+    const lineEl = document.createElement('div');
+    lineEl.className = 'parking-popup-line';
+    lineEl.textContent = line;
+    container.appendChild(lineEl);
+  }
+
+  if (detail) {
+    const detailEl = document.createElement('div');
+    detailEl.className = 'parking-popup-detail';
+    detailEl.textContent = detail;
+    container.appendChild(detailEl);
+  }
+
+  return container;
 }
 
 function getSegmentMidpoint(coords: [number, number][][]): [number, number] | null {
@@ -105,6 +118,8 @@ export function ParkingMap({
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const overlayMarkersRef = useRef<maplibregl.Marker[]>([]);
   const loadedRef = useRef(false);
+  const latestSegmentsRef = useRef(nearbySegments);
+  latestSegmentsRef.current = nearbySegments;
   const onMapPickRef = useRef(onMapPick);
   onMapPickRef.current = onMapPick;
   const modeRef = useRef(mode);
@@ -115,21 +130,31 @@ export function ParkingMap({
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: OSM_RASTER_STYLE,
+      style: MAP_STYLE_URL,
       center: [position.lng, position.lat],
       zoom: 17.2,
       pitch: 0,
       attributionControl: false,
     });
 
-    map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
+    map.addControl(
+      new maplibregl.AttributionControl({ compact: true }),
+      'bottom-left'
+    );
+    map.addControl(
+      new maplibregl.NavigationControl({ showCompass: false }),
+      'bottom-right'
+    );
 
     const el = document.createElement('div');
     el.className = 'relative w-6 h-6';
-    el.innerHTML = `
-      <span class="gps-pulse-ring absolute left-1/2 top-1/2 w-10 h-10 rounded-full bg-blue-500/35 border border-blue-400/50 pointer-events-none"></span>
-      <span class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-blue-600 border-2 border-white shadow-lg"></span>
-    `;
+    const pulseRing = document.createElement('span');
+    pulseRing.className =
+      'gps-pulse-ring absolute left-1/2 top-1/2 w-10 h-10 rounded-full bg-blue-500/35 border border-blue-400/50 pointer-events-none';
+    const centerDot = document.createElement('span');
+    centerDot.className =
+      'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-blue-600 border-2 border-white shadow-lg';
+    el.append(pulseRing, centerDot);
 
     const marker = new maplibregl.Marker({ element: el })
       .setLngLat([position.lng, position.lat])
@@ -138,87 +163,126 @@ export function ParkingMap({
     map.on('load', () => {
       loadedRef.current = true;
 
+      if (window.innerWidth < 768) {
+        requestAnimationFrame(() => {
+          const attribEl = containerRef.current?.querySelector('.maplibregl-ctrl-attrib');
+          if (attribEl) {
+            attribEl.classList.add('maplibregl-compact');
+            attribEl.classList.remove('maplibregl-compact-show');
+            attribEl.removeAttribute('open');
+          }
+        });
+      }
+
       map.addSource('parking-segments', {
         type: 'geojson',
-        data: { type: 'FeatureCollection', features: [] },
+        data: (latestSegmentsRef.current ?? {
+          type: 'FeatureCollection',
+          features: [],
+        }) as GeoJSON.GeoJSON,
       });
 
-      // Halo de fondo para resaltar la calle sobre OpenStreetMap
-      map.addLayer({
-        id: 'parking-segments-glow',
-        type: 'line',
-        source: 'parking-segments',
-        layout: {
-          'line-cap': 'round',
-          'line-join': 'round',
+      const firstSymbolId = map
+        .getStyle()
+        .layers?.find((l) => l.type === 'symbol')?.id;
+
+      const statusColorMatch: maplibregl.ExpressionSpecification = [
+        'match',
+        ['get', 'status'],
+        'ALLOWED',
+        STATUS_COLORS.ALLOWED,
+        'METERED',
+        STATUS_COLORS.METERED,
+        'CONDITIONAL',
+        STATUS_COLORS.CONDITIONAL,
+        'FORBIDDEN',
+        STATUS_COLORS.FORBIDDEN,
+        STATUS_COLORS.OUTSIDE_CABA,
+      ];
+
+      // Halo de fondo para resaltar la calle debajo de las etiquetas del mapa vectorial
+      map.addLayer(
+        {
+          id: 'parking-segments-glow',
+          type: 'line',
+          source: 'parking-segments',
+          layout: {
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-width': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              14,
+              5,
+              16,
+              9,
+              18,
+              16,
+            ],
+            'line-opacity': 0.32,
+            'line-color': statusColorMatch,
+          },
         },
-        paint: {
-          'line-width': 11,
-          'line-opacity': 0.32,
-          'line-color': [
-            'match',
-            ['get', 'status'],
-            'ALLOWED',
-            '#10b981',
-            'METERED',
-            '#a855f7',
-            'CONDITIONAL',
-            '#f59e0b',
-            'FORBIDDEN',
-            '#ef4444',
-            '#94a3b8',
-          ],
-        },
-      });
+        firstSymbolId
+      );
 
       // Línea principal por estado
-      map.addLayer({
-        id: 'parking-segments-line',
-        type: 'line',
-        source: 'parking-segments',
-        layout: {
-          'line-cap': 'round',
-          'line-join': 'round',
+      map.addLayer(
+        {
+          id: 'parking-segments-line',
+          type: 'line',
+          source: 'parking-segments',
+          layout: {
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-width': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              14,
+              2,
+              16,
+              4,
+              18,
+              8,
+            ],
+            'line-opacity': 0.96,
+            'line-color': statusColorMatch,
+          },
         },
-        paint: {
-          'line-width': 5.5,
-          'line-opacity': 0.96,
-          'line-color': [
-            'match',
-            ['get', 'status'],
-            'ALLOWED',
-            '#059669',
-            'METERED',
-            '#9333ea',
-            'CONDITIONAL',
-            '#d97706',
-            'FORBIDDEN',
-            '#dc2626',
-            '#64748b',
-          ],
-        },
-      });
+        firstSymbolId
+      );
 
       // Línea punteada blanca sobre parquímetros (parking con tiempo) para distinguirlos al instante
-      map.addLayer({
-        id: 'parking-segments-metered-dash',
-        type: 'line',
-        source: 'parking-segments',
-        filter: ['==', ['get', 'isMetered'], true],
-        layout: {
-          'line-cap': 'butt',
-          'line-join': 'round',
+      map.addLayer(
+        {
+          id: 'parking-segments-metered-dash',
+          type: 'line',
+          source: 'parking-segments',
+          filter: ['==', ['get', 'isMetered'], true],
+          layout: {
+            'line-cap': 'butt',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1, 18, 3],
+            'line-dasharray': [2, 2],
+            'line-color': '#f5d0fe',
+            'line-opacity': 0.95,
+          },
         },
-        paint: {
-          'line-width': 2.5,
-          'line-dasharray': [2, 2],
-          'line-color': '#f5d0fe',
-          'line-opacity': 0.95,
-        },
-      });
+        firstSymbolId
+      );
     });
 
     map.on('click', (e) => {
+      const target = e.originalEvent?.target as HTMLElement | null;
+      if (target?.closest('.maplibregl-marker, .maplibregl-popup')) return;
       if (modeRef.current === 'sim') {
         onMapPickRef.current(e.lngLat.lat, e.lngLat.lng);
       }
@@ -274,14 +338,16 @@ export function ParkingMap({
     const addMarker = (
       coords: [number, number],
       el: HTMLElement,
-      popupHtml?: string
+      popupEl?: HTMLElement
     ) => {
       const m = new maplibregl.Marker({ element: el }).setLngLat(coords);
-      if (popupHtml) {
+      if (popupEl) {
         m.setPopup(
-          new maplibregl.Popup({ offset: 14, closeButton: false }).setHTML(
-            popupHtml
-          )
+          new maplibregl.Popup({
+            offset: 14,
+            closeButton: false,
+            className: 'parking-popup',
+          }).setDOMContent(popupEl)
         );
       }
       m.addTo(map);
@@ -301,18 +367,22 @@ export function ParkingMap({
 
       const isActiveNow = f.properties.status === 'METERED';
       const el = makePointBadge(
-        `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-extrabold shadow-md border ${
+        '⏱️ P$',
+        `Parquímetro: ${f.properties.streetName} ${f.properties.addressRange}`,
+        `inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-extrabold shadow-md border ${
           isActiveNow
             ? 'bg-purple-600 text-white border-purple-200'
             : 'bg-emerald-700 text-white border-purple-300'
-        }">⏱️ P$</span>`,
-        `Parquímetro: ${f.properties.streetName} ${f.properties.addressRange}`,
-        'cursor-pointer'
+        }`
       );
       addMarker(
         mid,
         el,
-        `<div style="color:#111;font-size:12px;"><strong>Parquímetro (con tiempo)</strong><br/>${f.properties.streetName} ${f.properties.addressRange}<br/>Lun–Vie 08–20 hs · Sáb 08–13 hs</div>`
+        createPopupContent(
+          'Parquímetro (con tiempo)',
+          [`${f.properties.streetName} ${f.properties.addressRange}`],
+          'Lun–Vie 08–20 hs · Sáb 08–13 hs'
+        )
       );
     }
 
@@ -321,14 +391,18 @@ export function ParkingMap({
       for (const b of nearbyBusStops) {
         const linesLabel = b.lines.slice(0, 3).join('·');
         const el = makePointBadge(
-          `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-sky-600 text-white border-2 border-white text-[11px] font-bold shadow-md">🚌${linesLabel ? ` <span>${linesLabel}</span>` : ''}</span>`,
+          linesLabel ? `🚌 ${linesLabel}` : '🚌',
           `Parada colectivo: ${b.address}`,
-          'cursor-pointer'
+          'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-sky-600 text-white border-2 border-white text-[11px] font-bold shadow-md'
         );
         addMarker(
           b.coords,
           el,
-          `<div style="color:#111;font-size:12px;"><strong>🚌 Parada de Colectivo</strong><br/>${b.address}<br/>Líneas: ${b.lines.join(', ') || 'S/D'}<br/><em>Prohibido estacionar (${b.distanceMeters} m)</em></div>`
+          createPopupContent(
+            '🚌 Parada de Colectivo',
+            [b.address, `Líneas: ${b.lines.join(', ') || 'S/D'}`],
+            `Prohibido estacionar (${b.distanceMeters} m)`
+          )
         );
       }
     }
@@ -337,14 +411,18 @@ export function ParkingMap({
     if (layers.taxis) {
       for (const t of nearbyTaxiStops) {
         const el = makePointBadge(
-          `<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-yellow-400 text-zinc-950 border-2 border-zinc-900 text-xs font-extrabold shadow-md">🚕</span>`,
+          '🚕',
           `Parada de taxis: ${t.address}`,
-          'cursor-pointer'
+          'inline-flex items-center justify-center w-6 h-6 rounded-full bg-yellow-400 text-zinc-950 border-2 border-zinc-900 text-xs font-extrabold shadow-md'
         );
         addMarker(
           t.coords,
           el,
-          `<div style="color:#111;font-size:12px;"><strong>🚕 Parada de Taxis</strong><br/>${t.address}<br/><em>Espacio reservado (${t.distanceMeters} m)</em></div>`
+          createPopupContent(
+            '🚕 Parada de Taxis',
+            [t.address],
+            `Espacio reservado (${t.distanceMeters} m)`
+          )
         );
       }
     }
@@ -353,14 +431,18 @@ export function ParkingMap({
     if (layers.ramps) {
       for (const r of nearbyRamps) {
         const el = makePointBadge(
-          `<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-600 text-white border border-white text-[11px] font-bold shadow">♿</span>`,
+          '♿',
           `Rampa accesible / vado (${r.distanceMeters} m)`,
-          'cursor-pointer'
+          'inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-600 text-white border border-white text-[11px] font-bold shadow'
         );
         addMarker(
           r.coords,
           el,
-          `<div style="color:#111;font-size:12px;"><strong>♿ Rampa / Vado Accesible</strong><br/>Prohibido obstruir (${r.distanceMeters} m)</div>`
+          createPopupContent(
+            '♿ Rampa / Vado Accesible',
+            [],
+            `Prohibido obstruir (${r.distanceMeters} m)`
+          )
         );
       }
     }
@@ -369,14 +451,18 @@ export function ParkingMap({
     if (layers.hospitals) {
       for (const h of nearbyHospitals) {
         const el = makePointBadge(
-          `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-red-600 text-white border-2 border-white text-xs font-extrabold shadow-lg">🚑 Hosp.</span>`,
+          '🚑 Hosp.',
           `${h.name} (${h.address})`,
-          'cursor-pointer'
+          'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-red-600 text-white border-2 border-white text-xs font-extrabold shadow-lg'
         );
         addMarker(
           h.coords,
           el,
-          `<div style="color:#111;font-size:12px;"><strong>🚑 ${h.name}</strong><br/>${h.address}<br/><em>Zona hospital / ambulancias (${h.distanceMeters} m)</em></div>`
+          createPopupContent(
+            `🚑 ${h.name}`,
+            [h.address],
+            `Zona hospital / ambulancias (${h.distanceMeters} m)`
+          )
         );
       }
     }
@@ -385,14 +471,18 @@ export function ParkingMap({
     if (vehicle === 'moto') {
       for (const mb of nearbyMotoBays) {
         const el = makePointBadge(
-          `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-cyan-500 text-zinc-950 border-2 border-white text-xs font-extrabold shadow-md">🏍️ M</span>`,
+          '🏍️ M',
           `Estacionamiento motos: ${mb.street}`,
-          'cursor-pointer'
+          'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-cyan-500 text-zinc-950 border-2 border-white text-xs font-extrabold shadow-md'
         );
         addMarker(
           mb.coords,
           el,
-          `<div style="color:#111;font-size:12px;"><strong>🏍️ Estacionamiento Motos</strong><br/>${mb.street}<br/>${mb.address}<br/><em>${mb.notes} (${mb.distanceMeters} m)</em></div>`
+          createPopupContent(
+            '🏍️ Estacionamiento Motos',
+            [mb.street, mb.address],
+            `${mb.notes} (${mb.distanceMeters} m)`
+          )
         );
       }
     }
@@ -401,28 +491,36 @@ export function ParkingMap({
     if (nearestAllowedAlternative) {
       const alt = nearestAllowedAlternative;
       const el = makePointBadge(
-        `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500 text-zinc-950 border-2 border-white text-xs font-extrabold shadow-lg">💡 ${Math.round(alt.distanceMeters)} m</span>`,
+        `💡 ${Math.round(alt.distanceMeters)} m`,
         `Alternativa cercana: ${alt.streetName} ${alt.addressRange}`,
-        'cursor-pointer'
+        'inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500 text-zinc-950 border-2 border-white text-xs font-extrabold shadow-lg'
       );
       addMarker(
         alt.coords,
         el,
-        `<div style="color:#111;font-size:12px;"><strong>💡 Alternativa cercana</strong><br/>${alt.streetName} ${alt.addressRange}<br/>Mano ${alt.side} (${alt.parity}) · ${Math.round(alt.distanceMeters)} m</div>`
+        createPopupContent(
+          '💡 Alternativa cercana',
+          [`${alt.streetName} ${alt.addressRange}`],
+          `Mano ${alt.side} (${alt.parity}) · ${Math.round(alt.distanceMeters)} m`
+        )
       );
     }
 
     // 8. Vehículo estacionado guardado
     if (parkedVehicle) {
       const el = makePointBadge(
-        `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-indigo-600 text-white border-2 border-white text-xs font-extrabold shadow-xl">🅿️ Mi ${parkedVehicle.vehicle === 'moto' ? 'moto' : 'vehículo'}</span>`,
+        `🅿️ Mi ${parkedVehicle.vehicle === 'moto' ? 'moto' : 'vehículo'}`,
         `Estacionado en ${parkedVehicle.streetLabel}`,
-        'cursor-pointer'
+        'inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-indigo-600 text-white border-2 border-white text-xs font-extrabold shadow-xl'
       );
       addMarker(
         [parkedVehicle.lng, parkedVehicle.lat],
         el,
-        `<div style="color:#111;font-size:12px;"><strong>🅿️ Tu vehículo está acá</strong><br/>${parkedVehicle.streetLabel}${parkedVehicle.note ? `<br/><em>${parkedVehicle.note}</em>` : ''}</div>`
+        createPopupContent(
+          '🅿️ Tu vehículo está acá',
+          [parkedVehicle.streetLabel],
+          parkedVehicle.note
+        )
       );
     }
   }, [
