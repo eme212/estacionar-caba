@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import maplibregl from 'maplibre-gl';
 import type {
   AllowedAlternative,
@@ -117,6 +117,8 @@ export function ParkingMap({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const overlayMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const meteredMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const meteredSegmentsRef = useRef<ParkingMapProps['nearbySegments']>(null);
   const loadedRef = useRef(false);
   const latestSegmentsRef = useRef(nearbySegments);
   latestSegmentsRef.current = nearbySegments;
@@ -124,6 +126,75 @@ export function ParkingMap({
   onMapPickRef.current = onMapPick;
   const modeRef = useRef(mode);
   modeRef.current = mode;
+
+  const redrawMetered = useCallback(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (map.getZoom() < 17) {
+      meteredMarkersRef.current.forEach((m) => m.remove());
+      meteredMarkersRef.current = [];
+      meteredSegmentsRef.current = null;
+      return;
+    }
+
+    const segments = latestSegmentsRef.current;
+    if (meteredMarkersRef.current.length > 0 && meteredSegmentsRef.current === segments) {
+      return;
+    }
+
+    meteredMarkersRef.current.forEach((m) => m.remove());
+    meteredMarkersRef.current = [];
+    meteredSegmentsRef.current = segments;
+
+    const meteredKeys = new Set<string>();
+    for (const f of segments?.features ?? []) {
+      if (!f.properties.isMetered) continue;
+      const key = `${f.properties.streetName}|${f.properties.addressRange}`;
+      if (meteredKeys.has(key)) continue;
+      meteredKeys.add(key);
+
+      const mid = getSegmentMidpoint(f.geometry.coordinates);
+      if (!mid) continue;
+
+      const isActiveNow = f.properties.status === 'METERED';
+      const el = makePointBadge(
+        '⏱️ P$',
+        `Parquímetro: ${f.properties.streetName} ${f.properties.addressRange}`,
+        `inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-extrabold shadow-md border ${
+          isActiveNow
+            ? 'bg-purple-600 text-white border-purple-200'
+            : 'bg-emerald-700 text-white border-purple-300'
+        }`
+      );
+      const isEstimatedBarrio = f.properties.meteredSource === 'barrio';
+      const popupLines = [`${f.properties.streetName} ${f.properties.addressRange}`];
+      if (isEstimatedBarrio) {
+        popupLines.push('Zona medida (estimada)');
+      }
+      const popupDetail = isEstimatedBarrio
+        ? 'Lun–Vie 08–20 hs · Sáb 08–13 hs · Este barrio pasó a estacionamiento medido en 2025; confirmá con el cartel o la app oficial'
+        : 'Lun–Vie 08–20 hs · Sáb 08–13 hs';
+
+      const marker = new maplibregl.Marker({ element: el })
+        .setLngLat(mid)
+        .setPopup(
+          new maplibregl.Popup({
+            offset: 14,
+            closeButton: false,
+            className: 'parking-popup',
+          }).setDOMContent(
+            createPopupContent(
+              'Parquímetro (con tiempo)',
+              popupLines,
+              popupDetail
+            )
+          )
+        )
+        .addTo(map);
+      meteredMarkersRef.current.push(marker);
+    }
+  }, []);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -288,18 +359,26 @@ export function ParkingMap({
       }
     });
 
+    map.on('zoomend', redrawMetered);
+    map.on('moveend', redrawMetered);
+
     mapRef.current = map;
     userMarkerRef.current = marker;
 
     return () => {
+      map.off('zoomend', redrawMetered);
+      map.off('moveend', redrawMetered);
       overlayMarkersRef.current.forEach((m) => m.remove());
       overlayMarkersRef.current = [];
+      meteredMarkersRef.current.forEach((m) => m.remove());
+      meteredMarkersRef.current = [];
+      meteredSegmentsRef.current = null;
       map.remove();
       mapRef.current = null;
       userMarkerRef.current = null;
       loadedRef.current = false;
     };
-  }, []);
+  }, [redrawMetered]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -354,46 +433,8 @@ export function ParkingMap({
       overlayMarkersRef.current.push(m);
     };
 
-    // 1. Badges de Parquímetro / Parking con tiempo sobre tramos tarifados cercanos
-    const meteredKeys = new Set<string>();
-    for (const f of nearbySegments?.features ?? []) {
-      if (!f.properties.isMetered) continue;
-      const key = `${f.properties.streetName}|${f.properties.addressRange}`;
-      if (meteredKeys.has(key)) continue;
-      meteredKeys.add(key);
-
-      const mid = getSegmentMidpoint(f.geometry.coordinates);
-      if (!mid) continue;
-
-      const isActiveNow = f.properties.status === 'METERED';
-      const el = makePointBadge(
-        '⏱️ P$',
-        `Parquímetro: ${f.properties.streetName} ${f.properties.addressRange}`,
-        `inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-extrabold shadow-md border ${
-          isActiveNow
-            ? 'bg-purple-600 text-white border-purple-200'
-            : 'bg-emerald-700 text-white border-purple-300'
-        }`
-      );
-      const isEstimatedBarrio = f.properties.meteredSource === 'barrio';
-      const popupLines = [`${f.properties.streetName} ${f.properties.addressRange}`];
-      if (isEstimatedBarrio) {
-        popupLines.push('Zona medida (estimada)');
-      }
-      const popupDetail = isEstimatedBarrio
-        ? 'Lun–Vie 08–20 hs · Sáb 08–13 hs · Este barrio pasó a estacionamiento medido en 2025; confirmá con el cartel o la app oficial'
-        : 'Lun–Vie 08–20 hs · Sáb 08–13 hs';
-
-      addMarker(
-        mid,
-        el,
-        createPopupContent(
-          'Parquímetro (con tiempo)',
-          popupLines,
-          popupDetail
-        )
-      );
-    }
+    // 1. Badges de Parquímetro / Parking con tiempo (visibles solo con zoom >= 17)
+    redrawMetered();
 
     // 2. Paradas de colectivos
     if (layers.busStops) {
@@ -543,6 +584,7 @@ export function ParkingMap({
     nearbyHospitals,
     vehicle,
     layers,
+    redrawMetered,
   ]);
 
   useEffect(() => {
