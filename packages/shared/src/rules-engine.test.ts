@@ -139,4 +139,14 @@ test('Tramo en barrio medido (sin TARIFADO en dataset) se trata como parquímetr
   const plain = evaluateSegment(makeSegment({}), 3, 'car', new Date('2026-05-12T11:00:00-03:00'));
   assert.equal(plain.meteredSource, null);
   assert.equal(plain.isMetered, false);
+
+  const resp = buildParkingResponse({
+    lat: -34.59,
+    lng: -58.39,
+    vehicle: 'car',
+    date: new Date('2026-05-12T11:00:00-03:00'),
+    evaluatedSegments: [{ segment: seg, evaluation: day }],
+    nearbyMotoBays: [],
+  });
+  assert.equal(resp.nearbySegments.features[0]?.properties.meteredSource, 'barrio');
 });

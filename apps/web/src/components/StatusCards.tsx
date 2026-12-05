@@ -16,6 +16,7 @@ import type {
   AllowedAlternative,
   ParkingCheckResponse,
   ParkingStatus,
+  SideEvaluation,
 } from '@estacionar-caba/shared';
 import type { ParkedRecord } from '../hooks/useParkedVehicle';
 import { STATUS_COLORS } from '../statusColors';
@@ -49,26 +50,92 @@ const STATUS_STYLES: Record<ParkingStatus, StatusAppearance> = {
   },
 };
 
+const ESTIMATED_METERED_BADGE = 'Zona medida (estimada)';
+const ESTIMATED_METERED_TOOLTIP =
+  'Este barrio pasó a estacionamiento medido en 2025; confirmá con el cartel o la app oficial';
+
 function sideStatusLabel(
   status: ParkingStatus,
-  isMetered: boolean
-): { text: string; color: string; cls: string } {
+  isMetered: boolean,
+  meteredSource: SideEvaluation['meteredSource'] = null
+): { text: string; color: string; cls: string; isEstimatedMetered: boolean } {
+  const isEstimatedMetered = meteredSource === 'barrio';
+
   if (status === 'METERED') {
-    return { text: 'Parquímetro (con tiempo)', color: STATUS_COLORS.METERED, cls: 'text-purple-300' };
+    return {
+      text: 'Parquímetro (con tiempo)',
+      color: STATUS_COLORS.METERED,
+      cls: 'text-purple-300',
+      isEstimatedMetered,
+    };
   }
   if (status === 'ALLOWED' && isMetered) {
-    return { text: 'Parquímetro (gratis ahora)', color: STATUS_COLORS.ALLOWED, cls: 'text-emerald-300' };
+    return {
+      text: 'Parquímetro (gratis ahora)',
+      color: STATUS_COLORS.ALLOWED,
+      cls: 'text-emerald-300',
+      isEstimatedMetered,
+    };
   }
   switch (status) {
     case 'ALLOWED':
-      return { text: 'Permitido', color: STATUS_COLORS.ALLOWED, cls: 'text-emerald-300' };
+      return {
+        text: 'Permitido',
+        color: STATUS_COLORS.ALLOWED,
+        cls: 'text-emerald-300',
+        isEstimatedMetered,
+      };
     case 'FORBIDDEN':
-      return { text: 'Prohibido', color: STATUS_COLORS.FORBIDDEN, cls: 'text-rose-300' };
+      return {
+        text: 'Prohibido',
+        color: STATUS_COLORS.FORBIDDEN,
+        cls: 'text-rose-300',
+        isEstimatedMetered,
+      };
     case 'OUTSIDE_CABA':
-      return { text: 'Sin dato', color: STATUS_COLORS.OUTSIDE_CABA, cls: 'text-slate-300' };
+      return {
+        text: 'Sin dato',
+        color: STATUS_COLORS.OUTSIDE_CABA,
+        cls: 'text-slate-300',
+        isEstimatedMetered,
+      };
     default:
-      return { text: 'Verificar', color: STATUS_COLORS.CONDITIONAL, cls: 'text-amber-300' };
+      return {
+        text: 'Verificar',
+        color: STATUS_COLORS.CONDITIONAL,
+        cls: 'text-amber-300',
+        isEstimatedMetered,
+      };
   }
+}
+
+function EstimatedMeteredBadge({ variant }: { variant: 'floating' | 'hero' }) {
+  return (
+    <span
+      title={ESTIMATED_METERED_TOOLTIP}
+      className={
+        variant === 'hero'
+          ? 'mt-1 inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-black/30 text-amber-200 border border-amber-300/30'
+          : 'mt-1 inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-amber-950/70 text-amber-200 border border-amber-500/40'
+      }
+    >
+      {ESTIMATED_METERED_BADGE}
+    </span>
+  );
+}
+
+function EstimatedMeteredNotice({ variant }: { variant: 'floating' | 'hero' }) {
+  return (
+    <p
+      className={
+        variant === 'hero'
+          ? 'mt-1.5 text-[11px] leading-snug opacity-95 px-2.5 py-1 rounded-xl bg-black/20'
+          : 'mt-1.5 text-[11px] leading-snug text-amber-200/90 px-2.5 py-1.5 rounded-xl bg-amber-950/40 border border-amber-700/40'
+      }
+    >
+      {ESTIMATED_METERED_TOOLTIP}
+    </p>
+  );
 }
 
 interface StatusCardProps {
@@ -120,6 +187,11 @@ export function StatusCard({
         <Car className="w-3.5 h-3.5" /> Auto / Trafic
       </span>
     );
+
+  const displayedSides = data.sides.slice(0, 2);
+  const hasEstimatedMeteredSide = displayedSides.some(
+    (side) => side.meteredSource === 'barrio'
+  );
 
   if (variant === 'hero') {
     return (
@@ -200,25 +272,33 @@ export function StatusCard({
           </button>
         )}
 
-        {data.sides.length > 0 && (
-          <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-            {data.sides.slice(0, 2).map((side) => {
-              const lbl = sideStatusLabel(side.status, side.isMetered);
-              return (
-                <div
-                  key={side.segmentId}
-                  className="rounded-xl bg-black/20 px-2.5 py-1.5"
-                >
-                  <div className="opacity-85 capitalize">
-                    Mano {side.side} ({side.parity})
+        {displayedSides.length > 0 && (
+          <>
+            <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+              {displayedSides.map((side) => {
+                const lbl = sideStatusLabel(
+                  side.status,
+                  side.isMetered,
+                  side.meteredSource
+                );
+                return (
+                  <div
+                    key={side.segmentId}
+                    className="rounded-xl bg-black/20 px-2.5 py-1.5"
+                  >
+                    <div className="opacity-85 capitalize">
+                      Mano {side.side} ({side.parity})
+                    </div>
+                    <div className="font-bold mt-0.5">
+                      {lbl.text} · {side.distanceMeters} m
+                    </div>
+                    {lbl.isEstimatedMetered && <EstimatedMeteredBadge variant="hero" />}
                   </div>
-                  <div className="font-bold mt-0.5">
-                    {lbl.text} · {side.distanceMeters} m
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+            {hasEstimatedMeteredSide && <EstimatedMeteredNotice variant="hero" />}
+          </>
         )}
 
         <div className="mt-2 flex justify-end">
@@ -255,29 +335,39 @@ export function StatusCard({
         </span>
       </div>
 
-      {data.sides.length > 0 && (
-        <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
-          {data.sides.slice(0, 2).map((side) => {
-            const lbl = sideStatusLabel(side.status, side.isMetered);
-            return (
-              <div
-                key={side.segmentId}
-                className="rounded-xl bg-zinc-800/90 px-2.5 py-2 border border-zinc-700/70"
-              >
-                <div className="text-zinc-400 capitalize">
-                  Mano {side.side} ({side.parity})
+      {displayedSides.length > 0 && (
+        <>
+          <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
+            {displayedSides.map((side) => {
+              const lbl = sideStatusLabel(
+                side.status,
+                side.isMetered,
+                side.meteredSource
+              );
+              return (
+                <div
+                  key={side.segmentId}
+                  className="rounded-xl bg-zinc-800/90 px-2.5 py-2 border border-zinc-700/70"
+                >
+                  <div className="text-zinc-400 capitalize">
+                    Mano {side.side} ({side.parity})
+                  </div>
+                  <div className={`font-bold mt-0.5 flex items-center gap-1.5 ${lbl.cls}`}>
+                    <span
+                      className="inline-block w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: lbl.color }}
+                    />
+                    <span>{lbl.text} · {side.distanceMeters} m</span>
+                  </div>
+                  {lbl.isEstimatedMetered && (
+                    <EstimatedMeteredBadge variant="floating" />
+                  )}
                 </div>
-                <div className={`font-bold mt-0.5 flex items-center gap-1.5 ${lbl.cls}`}>
-                  <span
-                    className="inline-block w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: lbl.color }}
-                  />
-                  <span>{lbl.text} · {side.distanceMeters} m</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+          {hasEstimatedMeteredSide && <EstimatedMeteredNotice variant="floating" />}
+        </>
       )}
 
       <div className="mt-2.5 flex flex-col gap-1.5 text-xs">
