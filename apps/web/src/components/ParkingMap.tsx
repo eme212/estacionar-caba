@@ -100,11 +100,27 @@ function getSegmentMidpoint(coords: [number, number][][]): [number, number] | nu
 
 function getMapPadding(hasSidePanel: boolean): maplibregl.PaddingOptions {
   return {
-    left: hasSidePanel && window.innerWidth >= 768 ? 400 : 0,
+    left: hasSidePanel && window.innerWidth >= 768 ? 380 : 0,
     right: 0,
     top: 0,
     bottom: 0,
   };
+}
+
+function getAttributionPosition(hasSidePanel: boolean): 'bottom-left' | 'bottom-right' {
+  return hasSidePanel && window.innerWidth >= 768 ? 'bottom-right' : 'bottom-left';
+}
+
+function collapseMobileAttribution(container: HTMLElement | null) {
+  if (window.innerWidth >= 768) return;
+  requestAnimationFrame(() => {
+    const attribEl = container?.querySelector('.maplibregl-ctrl-attrib');
+    if (attribEl) {
+      attribEl.classList.add('maplibregl-compact');
+      attribEl.classList.remove('maplibregl-compact-show');
+      attribEl.removeAttribute('open');
+    }
+  });
 }
 
 export function ParkingMap({
@@ -127,6 +143,8 @@ export function ParkingMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const attribControlRef = useRef<maplibregl.AttributionControl | null>(null);
+  const attribPosRef = useRef<'bottom-left' | 'bottom-right' | null>(null);
   const overlayMarkersRef = useRef<maplibregl.Marker[]>([]);
   const meteredMarkersRef = useRef<maplibregl.Marker[]>([]);
   const meteredSegmentsRef = useRef<ParkingMapProps['nearbySegments']>(null);
@@ -139,6 +157,19 @@ export function ParkingMap({
   modeRef.current = mode;
   const hasSidePanelRef = useRef(hasSidePanel);
   hasSidePanelRef.current = hasSidePanel;
+
+  const syncAttributionPosition = useCallback((sidePanel: boolean) => {
+    const map = mapRef.current;
+    const attribControl = attribControlRef.current;
+    if (!map || !attribControl) return;
+    const desired = getAttributionPosition(sidePanel);
+    if (attribPosRef.current !== desired) {
+      map.removeControl(attribControl);
+      map.addControl(attribControl, desired);
+      attribPosRef.current = desired;
+      collapseMobileAttribution(containerRef.current);
+    }
+  }, []);
 
   const redrawMetered = useCallback(() => {
     const map = mapRef.current;
@@ -226,10 +257,12 @@ export function ParkingMap({
       padding: getMapPadding(hasSidePanelRef.current),
     });
 
-    map.addControl(
-      new maplibregl.AttributionControl({ compact: true }),
-      'bottom-left'
-    );
+    const attribControl = new maplibregl.AttributionControl({ compact: true });
+    const initialAttribPos = getAttributionPosition(hasSidePanelRef.current);
+    attribControlRef.current = attribControl;
+    attribPosRef.current = initialAttribPos;
+
+    map.addControl(attribControl, initialAttribPos);
     map.addControl(
       new maplibregl.NavigationControl({ showCompass: false }),
       'bottom-right'
@@ -251,17 +284,7 @@ export function ParkingMap({
 
     map.on('load', () => {
       loadedRef.current = true;
-
-      if (window.innerWidth < 768) {
-        requestAnimationFrame(() => {
-          const attribEl = containerRef.current?.querySelector('.maplibregl-ctrl-attrib');
-          if (attribEl) {
-            attribEl.classList.add('maplibregl-compact');
-            attribEl.classList.remove('maplibregl-compact-show');
-            attribEl.removeAttribute('open');
-          }
-        });
-      }
+      collapseMobileAttribution(containerRef.current);
 
       map.addSource('parking-segments', {
         type: 'geojson',
@@ -371,7 +394,8 @@ export function ParkingMap({
 
     map.on('click', (e) => {
       const target = e.originalEvent?.target as HTMLElement | null;
-      if (target?.closest('.maplibregl-marker, .maplibregl-popup')) return;
+      if (!target || target !== map.getCanvas()) return;
+      if (target.closest('.maplibregl-marker, .maplibregl-popup, .maplibregl-ctrl')) return;
       if (modeRef.current === 'sim') {
         onMapPickRef.current(e.lngLat.lat, e.lngLat.lng);
       }
@@ -382,6 +406,7 @@ export function ParkingMap({
 
     const handleResize = () => {
       map.setPadding(getMapPadding(hasSidePanelRef.current));
+      syncAttributionPosition(hasSidePanelRef.current);
     };
     window.addEventListener('resize', handleResize);
 
@@ -400,14 +425,18 @@ export function ParkingMap({
       map.remove();
       mapRef.current = null;
       userMarkerRef.current = null;
+      attribControlRef.current = null;
+      attribPosRef.current = null;
       loadedRef.current = false;
     };
-  }, [redrawMetered]);
+  }, [redrawMetered, syncAttributionPosition]);
 
   useEffect(() => {
     const map = mapRef.current;
     const marker = userMarkerRef.current;
     if (!map || !marker) return;
+
+    syncAttributionPosition(hasSidePanel);
 
     marker.setLngLat([position.lng, position.lat]);
     map.easeTo({
@@ -415,7 +444,7 @@ export function ParkingMap({
       padding: getMapPadding(hasSidePanel),
       duration: 450,
     });
-  }, [position.lat, position.lng, recenterSignal, hasSidePanel]);
+  }, [position.lat, position.lng, recenterSignal, hasSidePanel, syncAttributionPosition]);
 
   useEffect(() => {
     const map = mapRef.current;

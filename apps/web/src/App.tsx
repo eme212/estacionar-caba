@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import {
   Bike,
   Car,
@@ -57,7 +58,9 @@ export function App() {
     taxis: true,
   });
   const [recenterSignal, setRecenterSignal] = useState(0);
-  const [cardExpanded, setCardExpanded] = useState(false);
+  const [cardExpanded, setCardExpanded] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : false
+  );
   const [presetsOpen, setPresetsOpen] = useState(false);
   const presetsRef = useRef<HTMLDivElement | null>(null);
   const [data, setData] = useState<ParkingCheckResponse | null>(null);
@@ -129,6 +132,16 @@ export function App() {
 
   const handleSelectAlternative = (alt: AllowedAlternative) => {
     setSimulatedPosition(alt.coords[1], alt.coords[0]);
+  };
+
+  const stopClickAndPointer = {
+    onClick: (e: ReactMouseEvent) => e.stopPropagation(),
+    onPointerDown: (e: ReactPointerEvent) => e.stopPropagation(),
+  };
+
+  const stopAllPointer = {
+    ...stopClickAndPointer,
+    onMouseDown: (e: ReactMouseEvent) => e.stopPropagation(),
   };
 
   const streetHeader = data?.primarySide
@@ -218,186 +231,237 @@ export function App() {
           />
         </Suspense>
 
-        {/* Floating Top Controls (Propuesta B) */}
+        {/* Floating Left Column (Desktop md+) / Top Controls + Bottom Card (Mobile < md) */}
         {layoutMode === 'floating' && (
-          <div className="absolute top-3 left-3 right-3 md:left-[404px] z-10 flex flex-col gap-2 pointer-events-none">
-            <div className="pointer-events-auto bg-zinc-900/92 backdrop-blur-md border border-zinc-700/80 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-lg">
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-zinc-100 truncate">
-                  {streetHeader}
-                </div>
-                <div className="text-xs text-zinc-400 flex items-center gap-1.5">
-                  <span
-                    className={`w-2 h-2 rounded-full ${
-                      mode === 'gps' ? 'bg-emerald-400' : 'bg-sky-400'
-                    }`}
-                  />
-                  {mode === 'gps'
-                    ? `GPS en vivo ${position.accuracy ? `(±${Math.round(position.accuracy)} m)` : ''}`
-                    : 'Modo simular (tocá el mapa)'}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  onClick={() => setVehicle(vehicle === 'car' ? 'moto' : 'car')}
-                  className="px-2.5 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-zinc-700"
-                >
-                  {vehicle === 'car' ? (
-                    <>
-                      <Car className="w-3.5 h-3.5 text-emerald-400" /> Auto/Trafic
-                    </>
-                  ) : (
-                    <>
-                      <Bike className="w-3.5 h-3.5 text-cyan-400" /> Moto
-                    </>
-                  )}
-                </button>
-                <button
-                  onClick={() => setLayoutMode('hero')}
-                  className="p-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-zinc-200 cursor-pointer hover:bg-zinc-700"
-                  title="Cambiar a Vista Semáforo"
-                >
-                  <LayoutPanelTop className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Buscador de dirección USIG CABA */}
-            <AddressSearch onSelect={handleSelectAddress} />
-
-            {/* Mode, Time & Layer Toggles */}
-            <div className="pointer-events-auto flex max-md:flex-nowrap md:flex-wrap overflow-x-auto no-scrollbar snap-x snap-mandatory max-md:pb-1 items-center gap-1.5">
-              <button
-                onClick={() =>
-                  mode === 'gps'
-                    ? setSimulatedPosition(position.lat, position.lng)
-                    : requestGps()
-                }
-                className={`snap-start shrink-0 whitespace-nowrap text-xs font-semibold px-2.5 py-1 rounded-full border cursor-pointer flex items-center gap-1 ${
-                  mode === 'gps'
-                    ? 'bg-emerald-950/90 border-emerald-500/60 text-emerald-300'
-                    : 'bg-sky-950/90 border-sky-500/60 text-sky-300'
-                }`}
+          <div className="floating-left-col absolute inset-3 z-10 pointer-events-none flex flex-col justify-between gap-2 md:right-auto md:w-[380px]">
+            {/* Top Block */}
+            <div className="relative z-20 shrink-0 flex flex-col gap-2 pointer-events-none">
+              <div
+                {...stopClickAndPointer}
+                className="pointer-events-auto bg-zinc-900/92 backdrop-blur-md border border-zinc-700/80 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-lg"
               >
-                <Navigation className="w-3 h-3" />
-                {mode === 'gps' ? 'GPS Activo (Simular)' : 'Volver a GPS Real'}
-              </button>
-
-              <select
-                value={timePreset}
-                onChange={(e) => setTimePreset(e.target.value as TimePreset)}
-                className="snap-start shrink-0 text-xs font-medium px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700 text-zinc-200 cursor-pointer"
-                aria-label="Horario de consulta"
-              >
-                <option value="now">Hora actual</option>
-                <option value="weekday_day">Simular: Mar 15:30 hs</option>
-                <option value="weekday_night">Simular: Mar 22:00 hs</option>
-                <option value="weekend">Simular: Sáb 15:30 hs</option>
-              </select>
-
-              <button
-                onClick={() => toggleLayer('busStops')}
-                className={`snap-start shrink-0 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
-                  layers.busStops
-                    ? 'bg-sky-950/90 border-sky-500/70 text-sky-200'
-                    : 'bg-zinc-900/80 border-zinc-700 text-zinc-400'
-                }`}
-              >
-                🚌 Colectivos
-              </button>
-              <button
-                onClick={() => toggleLayer('ramps')}
-                className={`snap-start shrink-0 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
-                  layers.ramps
-                    ? 'bg-blue-950/90 border-blue-500/70 text-blue-200'
-                    : 'bg-zinc-900/80 border-zinc-700 text-zinc-400'
-                }`}
-              >
-                ♿ Rampas
-              </button>
-              <button
-                onClick={() => toggleLayer('hospitals')}
-                className={`snap-start shrink-0 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
-                  layers.hospitals
-                    ? 'bg-red-950/90 border-red-500/70 text-red-200'
-                    : 'bg-zinc-900/80 border-zinc-700 text-zinc-400'
-                }`}
-              >
-                🚑 Hospitales
-              </button>
-              <button
-                onClick={() => toggleLayer('taxis')}
-                className={`snap-start shrink-0 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
-                  layers.taxis
-                    ? 'bg-yellow-950/90 border-yellow-500/70 text-yellow-200'
-                    : 'bg-zinc-900/80 border-zinc-700 text-zinc-400'
-                }`}
-              >
-                🚕 Taxis
-              </button>
-            </div>
-
-            {/* CABA Quick Presets */}
-            {(mode === 'sim' || data?.overallStatus === 'OUTSIDE_CABA') && (
-              <div ref={presetsRef} className="pointer-events-auto relative w-fit">
-                <button
-                  type="button"
-                  onClick={() => setPresetsOpen((prev) => !prev)}
-                  aria-expanded={presetsOpen}
-                  aria-haspopup="menu"
-                  className="snap-start shrink-0 whitespace-nowrap text-xs font-semibold px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700 text-zinc-200 hover:bg-zinc-800 cursor-pointer flex items-center gap-1"
-                >
-                  📍 Pruebas CABA
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform ${
-                      presetsOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-
-                {presetsOpen && (
-                  <div
-                    role="menu"
-                    className="absolute left-0 mt-1.5 w-56 rounded-2xl bg-zinc-900/95 backdrop-blur-md border border-zinc-700 shadow-2xl p-1.5 z-30 flex flex-col gap-0.5"
-                  >
-                    {CABA_PRESETS.map((p) => (
-                      <button
-                        key={p.label}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setSimulatedPosition(p.lat, p.lng);
-                          setPresetsOpen(false);
-                        }}
-                        className="w-full text-left text-xs px-2.5 py-2 rounded-xl text-zinc-200 hover:bg-zinc-800 cursor-pointer flex items-center gap-1.5"
-                      >
-                        <span>📍</span>
-                        <span>{p.label}</span>
-                      </button>
-                    ))}
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-zinc-100 truncate">
+                    {streetHeader}
                   </div>
-                )}
-              </div>
-            )}
+                  <div className="text-xs text-zinc-400 flex items-center gap-1.5 min-w-0">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        mode === 'gps' ? 'bg-emerald-400' : 'bg-sky-400'
+                      }`}
+                    />
+                    <span className="truncate">
+                      {mode === 'gps'
+                        ? `GPS en vivo ${position.accuracy ? `(±${Math.round(position.accuracy)} m)` : ''}`
+                        : 'Modo simular (tocá el mapa)'}
+                    </span>
+                  </div>
+                </div>
 
-            <div className="pointer-events-auto w-fit max-w-full flex max-md:flex-nowrap md:flex-wrap overflow-x-auto no-scrollbar snap-x snap-mandatory max-md:pb-1 items-center gap-1.5">
-              <span className="snap-start shrink-0 whitespace-nowrap text-xs px-2 py-0.5 rounded-full bg-zinc-950/85 border border-zinc-700 text-emerald-400 font-semibold">
-                ● Permitido
-              </span>
-              <span className="snap-start shrink-0 whitespace-nowrap text-xs px-2 py-0.5 rounded-full bg-zinc-950/85 border border-purple-500/60 text-purple-300 font-semibold">
-                ● Parquímetro (tiempo)
-              </span>
-              <span className="snap-start shrink-0 whitespace-nowrap text-xs px-2 py-0.5 rounded-full bg-zinc-950/85 border border-zinc-700 text-rose-400 font-semibold">
-                ● Prohibido
-              </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    onClick={() => setVehicle(vehicle === 'car' ? 'moto' : 'car')}
+                    className="px-2.5 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-zinc-700"
+                  >
+                    {vehicle === 'car' ? (
+                      <>
+                        <Car className="w-3.5 h-3.5 text-emerald-400" /> Auto/Trafic
+                      </>
+                    ) : (
+                      <>
+                        <Bike className="w-3.5 h-3.5 text-cyan-400" /> Moto
+                      </>
+                    )}
+                  </button>
+                  <button
+                    onClick={() => setLayoutMode('hero')}
+                    className="p-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-zinc-200 cursor-pointer hover:bg-zinc-700"
+                    title="Cambiar a Vista Semáforo"
+                  >
+                    <LayoutPanelTop className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Buscador de dirección USIG CABA */}
+              <AddressSearch onSelect={handleSelectAddress} />
+
+              {/* Mode, Time & Layer Toggles */}
+              <div
+                {...stopClickAndPointer}
+                className="pointer-events-auto flex max-md:flex-nowrap md:flex-wrap overflow-x-auto no-scrollbar snap-x snap-mandatory max-md:pb-1 items-center gap-1.5"
+              >
+                <button
+                  onClick={() =>
+                    mode === 'gps'
+                      ? setSimulatedPosition(position.lat, position.lng)
+                      : requestGps()
+                  }
+                  className={`snap-start shrink-0 whitespace-nowrap text-xs font-semibold px-2.5 py-1 rounded-full border cursor-pointer flex items-center gap-1 ${
+                    mode === 'gps'
+                      ? 'bg-emerald-950/90 border-emerald-500/60 text-emerald-300'
+                      : 'bg-sky-950/90 border-sky-500/60 text-sky-300'
+                  }`}
+                >
+                  <Navigation className="w-3 h-3" />
+                  {mode === 'gps' ? 'GPS Activo (Simular)' : 'Volver a GPS Real'}
+                </button>
+
+                <select
+                  value={timePreset}
+                  onChange={(e) => setTimePreset(e.target.value as TimePreset)}
+                  className="snap-start shrink-0 text-xs font-medium px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700 text-zinc-200 cursor-pointer"
+                  aria-label="Horario de consulta"
+                >
+                  <option value="now">Hora actual</option>
+                  <option value="weekday_day">Simular: Mar 15:30 hs</option>
+                  <option value="weekday_night">Simular: Mar 22:00 hs</option>
+                  <option value="weekend">Simular: Sáb 15:30 hs</option>
+                </select>
+
+                <button
+                  onClick={() => toggleLayer('busStops')}
+                  className={`snap-start shrink-0 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
+                    layers.busStops
+                      ? 'bg-sky-950/90 border-sky-500/70 text-sky-200'
+                      : 'bg-zinc-900/80 border-zinc-700 text-zinc-400'
+                  }`}
+                >
+                  🚌 Colectivos
+                </button>
+                <button
+                  onClick={() => toggleLayer('ramps')}
+                  className={`snap-start shrink-0 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
+                    layers.ramps
+                      ? 'bg-blue-950/90 border-blue-500/70 text-blue-200'
+                      : 'bg-zinc-900/80 border-zinc-700 text-zinc-400'
+                  }`}
+                >
+                  ♿ Rampas
+                </button>
+                <button
+                  onClick={() => toggleLayer('hospitals')}
+                  className={`snap-start shrink-0 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
+                    layers.hospitals
+                      ? 'bg-red-950/90 border-red-500/70 text-red-200'
+                      : 'bg-zinc-900/80 border-zinc-700 text-zinc-400'
+                  }`}
+                >
+                  🚑 Hospitales
+                </button>
+                <button
+                  onClick={() => toggleLayer('taxis')}
+                  className={`snap-start shrink-0 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
+                    layers.taxis
+                      ? 'bg-yellow-950/90 border-yellow-500/70 text-yellow-200'
+                      : 'bg-zinc-900/80 border-zinc-700 text-zinc-400'
+                  }`}
+                >
+                  🚕 Taxis
+                </button>
+              </div>
+
+              {/* CABA Quick Presets */}
+              {(mode === 'sim' || data?.overallStatus === 'OUTSIDE_CABA') && (
+                <div
+                  ref={presetsRef}
+                  {...stopClickAndPointer}
+                  className="pointer-events-auto relative w-fit"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setPresetsOpen((prev) => !prev)}
+                    aria-expanded={presetsOpen}
+                    aria-haspopup="menu"
+                    className="snap-start shrink-0 whitespace-nowrap text-xs font-semibold px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700 text-zinc-200 hover:bg-zinc-800 cursor-pointer flex items-center gap-1"
+                  >
+                    📍 Pruebas CABA
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform ${
+                        presetsOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {presetsOpen && (
+                    <div
+                      role="menu"
+                      className="absolute left-0 mt-1.5 w-56 rounded-2xl bg-zinc-900/95 backdrop-blur-md border border-zinc-700 shadow-2xl p-1.5 z-30 flex flex-col gap-0.5"
+                    >
+                      {CABA_PRESETS.map((p) => (
+                        <button
+                          key={p.label}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setSimulatedPosition(p.lat, p.lng);
+                            setPresetsOpen(false);
+                          }}
+                          className="w-full text-left text-xs px-2.5 py-2 rounded-xl text-zinc-200 hover:bg-zinc-800 cursor-pointer flex items-center gap-1.5"
+                        >
+                          <span>📍</span>
+                          <span>{p.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Color Legend (non-interactive pills, never passes clicks through to map) */}
+              <div
+                {...stopAllPointer}
+                className="pointer-events-auto select-none cursor-default w-fit max-w-full flex max-md:flex-nowrap md:flex-wrap overflow-x-auto no-scrollbar snap-x snap-mandatory max-md:pb-1 items-center gap-1.5"
+              >
+                <span className="snap-start shrink-0 whitespace-nowrap text-xs px-2 py-0.5 rounded-full bg-zinc-950/85 border border-zinc-700 text-emerald-400 font-semibold">
+                  ● Permitido
+                </span>
+                <span className="snap-start shrink-0 whitespace-nowrap text-xs px-2 py-0.5 rounded-full bg-zinc-950/85 border border-purple-500/60 text-purple-300 font-semibold">
+                  ● Parquímetro (tiempo)
+                </span>
+                <span className="snap-start shrink-0 whitespace-nowrap text-xs px-2 py-0.5 rounded-full bg-zinc-950/85 border border-zinc-700 text-rose-400 font-semibold">
+                  ● Prohibido
+                </span>
+              </div>
+            </div>
+
+            {/* Bottom Card pinned to bottom of 380px column on desktop / bottom sheet on mobile */}
+            <div className="relative z-10 min-h-0 flex flex-col justify-end pointer-events-none">
+              <div
+                {...stopAllPointer}
+                className={`pointer-events-auto w-full max-w-md mx-auto md:max-w-none md:mx-0 max-h-full overflow-y-auto rounded-3xl md:rounded-2xl ${
+                  cardExpanded ? 'max-md:max-h-[72dvh]' : 'max-md:max-h-[18dvh]'
+                }`}
+              >
+                <StatusCard
+                  data={data}
+                  loading={loading}
+                  accuracy={mode === 'gps' ? position.accuracy : null}
+                  variant="floating"
+                  parkedVehicle={parked}
+                  expanded={cardExpanded}
+                  onToggle={() => setCardExpanded((prev) => !prev)}
+                  onJumpToCaba={() => setSimulatedPosition(-34.590907, -58.384079)}
+                  onSelectAlternative={handleSelectAlternative}
+                  onParkHere={() => markParkedHere(position.lat, position.lng, data)}
+                  onGoToParked={() =>
+                    parked && setSimulatedPosition(parked.lat, parked.lng)
+                  }
+                  onClearParked={clearParked}
+                />
+              </div>
             </div>
           </div>
         )}
 
         {/* Recenter Button */}
         <button
-          onClick={() => setRecenterSignal((s) => s + 1)}
+          onClick={(e) => {
+            e.stopPropagation();
+            setRecenterSignal((s) => s + 1);
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
           className={`absolute z-10 w-10 h-10 rounded-full bg-zinc-900/90 border border-zinc-700 text-zinc-100 flex items-center justify-center shadow-lg cursor-pointer hover:bg-zinc-800 ${
             layoutMode === 'floating'
               ? `right-14 bottom-[calc(var(--card-h)+1.5rem)] md:bottom-3 md:right-3 ${
@@ -413,39 +477,14 @@ export function App() {
         {/* Error Toast */}
         {(error || apiError) && (
           <div
-            className={`absolute left-3 right-16 bottom-[calc(var(--card-h)+5.25rem)] z-10 bg-amber-950/90 border border-amber-700 text-amber-200 text-xs px-3 py-2 rounded-xl shadow-lg ${
+            {...stopAllPointer}
+            className={`pointer-events-auto absolute left-3 right-16 bottom-[calc(var(--card-h)+5.25rem)] z-10 bg-amber-950/90 border border-amber-700 text-amber-200 text-xs px-3 py-2 rounded-xl shadow-lg ${
               layoutMode === 'floating'
-                ? 'md:left-[404px] md:bottom-3'
+                ? 'md:left-[404px] md:right-auto md:max-w-sm md:bottom-3'
                 : 'md:bottom-24'
             }`}
           >
             {error || apiError}
-          </div>
-        )}
-
-        {/* Floating Bottom Card / Desktop Side Panel */}
-        {layoutMode === 'floating' && (
-          <div
-            className={`absolute bottom-3 left-3 right-3 z-10 max-w-md lg:max-w-xl mx-auto md:mx-0 md:left-3 md:top-3 md:bottom-3 md:right-auto md:w-[380px] md:max-w-[380px] md:max-h-[calc(100dvh-1.5rem)] md:rounded-2xl md:overflow-y-auto md:pointer-events-none max-md:overflow-y-auto max-md:rounded-3xl ${
-              cardExpanded ? 'max-md:max-h-[72dvh]' : 'max-md:max-h-[18dvh]'
-            }`}
-          >
-            <StatusCard
-              data={data}
-              loading={loading}
-              accuracy={mode === 'gps' ? position.accuracy : null}
-              variant="floating"
-              parkedVehicle={parked}
-              expanded={cardExpanded}
-              onToggle={() => setCardExpanded((prev) => !prev)}
-              onJumpToCaba={() => setSimulatedPosition(-34.590907, -58.384079)}
-              onSelectAlternative={handleSelectAlternative}
-              onParkHere={() => markParkedHere(position.lat, position.lng, data)}
-              onGoToParked={() =>
-                parked && setSimulatedPosition(parked.lat, parked.lng)
-              }
-              onClearParked={clearParked}
-            />
           </div>
         )}
       </div>
