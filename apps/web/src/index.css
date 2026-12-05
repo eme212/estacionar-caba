@@ -1,6 +1,10 @@
 @import "tailwindcss";
 @import "maplibre-gl/dist/maplibre-gl.css";
 
+:root {
+  --card-h: 38dvh;
+}
+
 html,
 body,
 #root {
@@ -65,17 +69,30 @@ body,
 /* Evitar solapamiento entre controles/atribución de MapLibre y la tarjeta inferior */
 @media (min-width: 768px) {
   .layout-floating .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib {
-    max-width: calc(50vw - 305px);
+    box-sizing: border-box;
+    max-width: 155px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .layout-floating .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib {
+    max-width: 215px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .layout-floating .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib {
+    max-width: 280px;
   }
 }
 
 @media (max-width: 767px) {
-  .layout-floating .maplibregl-ctrl-bottom-right {
-    bottom: 21.5rem;
+  .layout-floating .maplibregl-ctrl-bottom-right,
+  .layout-floating .maplibregl-ctrl-bottom-left {
+    bottom: calc(var(--card-h) + 0.75rem);
   }
 
   .layout-floating .maplibregl-ctrl-bottom-left {
-    bottom: 21.5rem;
     max-width: calc(100vw - 5rem);
   }
 }

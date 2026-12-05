@@ -163,6 +163,17 @@ export function ParkingMap({
     map.on('load', () => {
       loadedRef.current = true;
 
+      if (window.innerWidth < 768) {
+        requestAnimationFrame(() => {
+          const attribEl = containerRef.current?.querySelector('.maplibregl-ctrl-attrib');
+          if (attribEl) {
+            attribEl.classList.add('maplibregl-compact');
+            attribEl.classList.remove('maplibregl-compact-show');
+            attribEl.removeAttribute('open');
+          }
+        });
+      }
+
       map.addSource('parking-segments', {
         type: 'geojson',
         data: (latestSegmentsRef.current ?? {
