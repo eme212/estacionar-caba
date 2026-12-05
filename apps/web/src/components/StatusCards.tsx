@@ -19,6 +19,7 @@ import type {
 } from '@estacionar-caba/shared';
 import type { ParkedRecord } from '../hooks/useParkedVehicle';
 import { STATUS_COLORS } from '../statusColors';
+import { ReportButton } from './ReportButton';
 
 interface StatusAppearance {
   color: string;
@@ -219,6 +220,13 @@ export function StatusCard({
             })}
           </div>
         )}
+
+        <div className="mt-2 flex justify-end">
+          <ReportButton
+            data={data}
+            className="inline-block text-[11px] text-white/80 hover:text-white underline underline-offset-2 transition-colors"
+          />
+        </div>
       </div>
     );
   }
@@ -387,6 +395,10 @@ export function StatusCard({
         <p className="text-xs text-zinc-400">
           ⚠️ Tocá los íconos del mapa (🚌, ♿, 🚕, 🚑, ⏱️ P$) para ver detalles. La cartelería física siempre manda.
         </p>
+
+        <div className="flex justify-end">
+          <ReportButton data={data} />
+        </div>
       </div>
     </div>
   );
