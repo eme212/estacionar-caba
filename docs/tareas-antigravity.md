@@ -129,3 +129,43 @@ Contexto: `vite build` avisa que el JS pesa ~1,3 MB (367 KB gzip), casi todo Map
 - Actualización automática semanal de datos (GitHub Actions + Deploy Hook de Vercel).
 - Cargar feriados 2028 (el test de feriados va a fallar a partir de 2027 y avisa).
 - Partir los datos en cuadrantes estáticos para sacar el backend (tarea larga).
+
+## Tarea 6: layout móvil, menos ruido arriba, menos P$ amontonados
+
+Objetivo: que en el celular el mapa ocupe la mayor parte de la pantalla y el panel sea compacto. Hoy el mapa queda en un quinto por el apilado de franjas y por una tarjeta que ocupa 38dvh siempre.
+
+Archivos: `apps/web/src/App.tsx`, `apps/web/src/components/StatusCards.tsx`, `apps/web/src/components/ParkingMap.tsx`, `apps/web/src/index.css`. No tocar `packages/shared`, `scripts/` ni `data/`.
+
+### 6.1 Una sola fila de botones con scroll horizontal (celular)
+En `App.tsx`, los tres `div className="... flex flex-wrap ..."` del panel flotante (modo/tiempo/capas, leyenda, y presets cuando están visibles):
+- Cambiar `flex flex-wrap` por `flex flex-nowrap overflow-x-auto no-scrollbar snap-x snap-mandatory max-md:pb-1` y agregar `snap-start` a cada botón.
+- Agregar en `index.css` una utilidad `.no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }`.
+- En `md:` dejar que vuelva a `flex-wrap` (usar `max-md:flex-nowrap md:flex-wrap`).
+
+### 6.2 Atajos CABA detrás de un menú
+Los 5 atajos de `CABA_PRESETS` son para pruebas. En `App.tsx` reemplazar la fila por un único botón "📍 Pruebas CABA" que abre un `<details>` nativo (o un `Popover` con `useState`) con la lista. Mantener el comportamiento: al elegir uno llama a `setSimulatedPosition(p.lat, p.lng)`. Solo visible cuando ya hoy lo está (`mode === 'sim' || data?.overallStatus === 'OUTSIDE_CABA'`).
+
+### 6.3 Tarjeta inferior colapsable
+En `App.tsx` y `StatusCards.tsx`:
+- Nuevo estado `const [cardExpanded, setCardExpanded] = useState(false)` en `App.tsx`, pasado como prop a `StatusCard`.
+- El contenedor de la tarjeta usa `max-md:max-h-[18dvh]` cuando está colapsada y `max-md:max-h-[72dvh]` cuando está expandida. En `md:` no cambia nada.
+- En `StatusCards.tsx` (variante floating), cuando `expanded === false` mostrar solo: título de estado (`headline`), una línea de resumen, y una barra de arrastre (`<div className="mx-auto w-10 h-1.5 rounded-full bg-zinc-700 mb-2" />`). Toda la barra superior de la tarjeta (incluida la barra de arrastre) es un botón que hace `onToggle()`. No uses drag gesture: tocar alterna entre colapsada y expandida.
+- La variable `--card-h` de `index.css` tiene que seguir representando la altura real: setearla por JS en `App.tsx` con `document.documentElement.style.setProperty('--card-h', cardExpanded ? '72dvh' : '18dvh')` dentro de un `useEffect`.
+
+### 6.4 Marcadores P$ solo con zoom cercano
+En `ParkingMap.tsx`, el bucle que agrega los P$ (features con `status === 'METERED'`) corre siempre que cambian los segmentos. Cambiar así:
+- Hacer que los P$ sean visibles solo con `map.getZoom() >= 17`. Escuchar `map.on('zoomend', redrawMetered)` y `map.on('moveend', redrawMetered)`.
+- Separar los P$ en su propio array de markers (`meteredMarkersRef`), y en el redraw: si el zoom es menor a 17, `.remove()` todos; si es mayor o igual, dibujarlos. Así no se dibujan y se borran en vano.
+- No cambiar las líneas coloreadas de las cuadras (siguen visibles siempre).
+
+### 6.5 Botón "Volver a GPS Real"
+Ya existe; queda arriba. Confirmar que sigue visible cuando la fila está con scroll horizontal (`snap-start`).
+
+### Cómo validar
+1. `npm run dev`, abrir DevTools, modo iPhone SE (375 x 667).
+2. La barra de arriba muestra una sola fila por grupo, con scroll horizontal.
+3. "📍 Pruebas CABA" abre el menú con los 5 atajos.
+4. La tarjeta inferior empieza a 18 dvh. Tocar la barra la expande a 72 dvh. Tocar de nuevo colapsa.
+5. En la vista del Microcentro, los íconos ⏱️ P$ no aparecen con zoom 15. Al hacer zoom a 17+ aparecen.
+6. En escritorio no cambia nada: todo sigue como está.
+7. `npm test` y `npm run build` OK.
