@@ -110,3 +110,18 @@ test('Manos distintas en misma cuadra marcan CONDITIONAL y sidesDiffer=true', ()
   assert.equal(resp.overallStatus, 'CONDITIONAL');
   assert.equal(resp.sides.length, 2);
 });
+
+test('PERMITIDO en días hábiles 7 a 21: fuera de horario queda para verificar, no prohibido', () => {
+  const seg = makeSegment({
+    reglaGeneral: 'PERMITIDO ESTACIONAR',
+    horarioReglaGeneral: 'DIAS HABILES DE 7 A 21 HORAS',
+  });
+  const inWindow = evaluateSegment(seg, 3, 'car', new Date('2026-05-12T11:00:00-03:00'));
+  assert.equal(inWindow.status, 'ALLOWED');
+
+  const sunday = evaluateSegment(seg, 3, 'car', new Date('2026-05-17T11:00:00-03:00'));
+  assert.equal(sunday.status, 'CONDITIONAL');
+
+  const night = evaluateSegment(seg, 3, 'car', new Date('2026-05-12T23:00:00-03:00'));
+  assert.equal(night.status, 'CONDITIONAL');
+});

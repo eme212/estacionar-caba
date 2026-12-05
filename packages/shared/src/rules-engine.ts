@@ -163,7 +163,17 @@ export function evaluateSegment(
         }
       }
     } else if (isAllowedRule) {
-      status = isWorkingDay && inRestrictedWindow ? 'ALLOWED' : 'FORBIDDEN';
+      // "PERMITIDO ... DIAS HABILES DE 7 A 21" no aparece en el dataset actual
+      // (verificado 2026-12-05). Si aparece, no afirmamos que fuera de ese
+      // horario esté prohibido: lo marcamos para verificar en la cartelería.
+      if (isWorkingDay && inRestrictedWindow) {
+        status = 'ALLOWED';
+        nextChangeText = 'Permitido hasta las 21:00 hs';
+      } else {
+        status = 'CONDITIONAL';
+        nextChangeText =
+          'Permiso informado solo para días hábiles 07 a 21 hs: verificá el cartel';
+      }
     }
     scheduleDisplay = 'Días hábiles 07:00 a 21:00 hs (resto permitido)';
   } else {
