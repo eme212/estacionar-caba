@@ -32,7 +32,110 @@ const DATASETS = {
     url: 'https://cdn.buenosaires.gob.ar/datosabiertos/datasets/ministerio-de-salud/hospitales/hospitales.geojson',
     dest: path.join(RAW_DIR, 'hospitales.geojson'),
   },
+  barrios: {
+    url: 'https://cdn.buenosaires.gob.ar/datosabiertos/datasets/innovacion-transformacion-digital/barrios/barrios.geojson',
+    dest: path.join(RAW_DIR, 'barrios.geojson'),
+  },
 };
+
+/**
+ * Barrios que pasaron completos a estacionamiento medido en 2025
+ * (anuncio GCBA, feb. 2025). El dataset de AGIP no los refleja todavía,
+ * así que los tramos PERMITIDOS dentro de estos barrios se marcan como
+ * "zona medida por barrio". Es una aproximación: puede haber cuadras
+ * exceptuadas. Nombres normalizados (minúsculas, sin acentos).
+ */
+const METERED_BARRIOS = new Set([
+  'san telmo',
+  'monserrat',
+  'balvanera',
+  'san nicolas',
+  'retiro',
+  'recoleta',
+  'puerto madero',
+]);
+
+function normalizeName(s) {
+  return String(s ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Los datasets de BA Data traen texto con doble codificación
+ * (UTF-8 leído como Latin-1 y vuelto a guardar en UTF-8), por ejemplo
+ * "PEÃ\u0091ALOZA" en vez de "PEÑALOZA" o "45Â°" en vez de "45°".
+ * Si el texto tiene esa marca y todos sus caracteres entran en Latin-1,
+ * se re-decodifica. Si el resultado no es UTF-8 válido, se deja igual.
+ */
+export function fixMojibake(value) {
+  const s = String(value ?? '');
+  if (!/[\u00c2\u00c3]/.test(s)) return s;
+  for (let i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) > 0xff) return s;
+  }
+  const fixed = Buffer.from(s, 'latin1').toString('utf8');
+  return fixed.includes('\uFFFD') ? s : fixed;
+}
+
+function cleanStr(value) {
+  return fixMojibake(value).trim();
+}
+
+function pointInRing([x, y], ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function pointInPolygonCoords(pt, polygon) {
+  if (!pointInRing(pt, polygon[0])) return false;
+  for (let k = 1; k < polygon.length; k++) {
+    if (pointInRing(pt, polygon[k])) return false; // agujero
+  }
+  return true;
+}
+
+function loadBarrios(filePath) {
+  const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  const barrios = [];
+  for (const f of raw.features ?? []) {
+    const g = f.geometry;
+    if (!g) continue;
+    const polygons =
+      g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+    if (polygons.length === 0) continue;
+    const name = cleanStr(f.properties?.nombre ?? f.properties?.BARRIO ?? '');
+    barrios.push({ name, polygons, bbox: computeBBox(polygons.map((p) => p[0])) });
+  }
+  return barrios;
+}
+
+function findBarrio(pt, barrios) {
+  for (const b of barrios) {
+    const [minX, minY, maxX, maxY] = b.bbox;
+    if (pt[0] < minX || pt[0] > maxX || pt[1] < minY || pt[1] > maxY) continue;
+    if (b.polygons.some((poly) => pointInPolygonCoords(pt, poly))) return b.name;
+  }
+  return '';
+}
+
+function segmentMidpoint(lines) {
+  const line = lines[0];
+  if (!line || line.length === 0) return null;
+  if (line.length === 1) return line[0];
+  const a = line[Math.floor((line.length - 1) / 2)];
+  const b = line[Math.floor((line.length - 1) / 2) + 1];
+  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+}
 
 async function downloadIfMissing(url, destPath, force = false) {
   if (!force && fs.existsSync(destPath) && fs.statSync(destPath).size > 500) {
@@ -116,7 +219,7 @@ function parseCsvRows(text) {
 function readCsvSmart(filePath) {
   const buf = fs.readFileSync(filePath);
   const utf8 = buf.toString('utf8');
-  return utf8.includes('\uFFFD') ? buf.toString('latin1') : utf8;
+  return utf8.includes('\uFFFD') ? buf.toString('latin1') : fixMojibake(utf8);
 }
 
 function extractPointCoords(geom) {
@@ -140,6 +243,7 @@ async function main() {
     'taxi-stops.json',
     'ramps.json',
     'hospitals.json',
+    'barrios-medido.json',
   ];
 
   if (
@@ -158,6 +262,9 @@ async function main() {
     await downloadIfMissing(ds.url, ds.dest, force);
   }
 
+  console.log('[ingest] Parseando barrios.geojson...');
+  const barrios = loadBarrios(DATASETS.barrios.dest);
+
   console.log('[ingest] Parseando estacionamiento_via_publica.geojson...');
   const rawParking = JSON.parse(fs.readFileSync(DATASETS.parking.dest, 'utf8'));
 
@@ -174,11 +281,12 @@ async function main() {
   };
 
   const countVal = (map, val) => {
-    const k = String(val ?? '');
+    const k = fixMojibake(val);
     map.set(k, (map.get(k) ?? 0) + 1);
   };
 
   const segments = [];
+  let meteredByBarrio = 0;
   for (const f of rawParking.features ?? []) {
     const p = f.properties ?? {};
     const geom = f.geometry;
@@ -208,22 +316,33 @@ async function main() {
     countVal(distinct.paridad, p.paridad);
     countVal(
       distinct.normativa_combos,
-      `${p.tipo_calle ?? ''} | ${p.normativa ?? ''} | ${p.horario_normativa ?? ''} | tarifa=${p.tarifa ?? ''}`
+      fixMojibake(
+        `${p.tipo_calle ?? ''} | ${p.normativa ?? ''} | ${p.horario_normativa ?? ''} | tarifa=${p.tarifa ?? ''}`
+      )
     );
+
+    const midpoint = segmentMidpoint(cleanLines);
+    const barrio = midpoint ? findBarrio(midpoint, barrios) : '';
+    const tarifa = cleanStr(p.tarifa);
+    const zonaMedidaBarrio =
+      tarifa.toUpperCase() !== 'TARIFADO' && METERED_BARRIOS.has(normalizeName(barrio));
+    if (zonaMedidaBarrio) meteredByBarrio++;
 
     segments.push({
       id: p.id,
       idEje: String(p.id_eje ?? ''),
-      calle: String(p.calle ?? '').trim(),
-      tipoCalle: String(p.tipo_calle ?? '').trim(),
-      altura: String(p.altura ?? '').trim(),
-      lado: String(p.lado ?? '').trim().toLowerCase(),
-      paridad: String(p.paridad ?? '').trim().toUpperCase(),
-      reglaGeneral: String(p.regla_general ?? '').trim(),
-      horarioReglaGeneral: String(p.horario_regla_general ?? '').trim(),
-      normativa: String(p.normativa ?? '').trim(),
-      horarioNormativa: String(p.horario_normativa ?? '').trim(),
-      tarifa: String(p.tarifa ?? '').trim(),
+      calle: cleanStr(p.calle),
+      tipoCalle: cleanStr(p.tipo_calle),
+      altura: cleanStr(p.altura),
+      lado: cleanStr(p.lado).toLowerCase(),
+      paridad: cleanStr(p.paridad).toUpperCase(),
+      reglaGeneral: cleanStr(p.regla_general),
+      horarioReglaGeneral: cleanStr(p.horario_regla_general),
+      normativa: cleanStr(p.normativa),
+      horarioNormativa: cleanStr(p.horario_normativa),
+      tarifa,
+      barrio,
+      zonaMedidaBarrio,
       bbox: [roundCoord(minX), roundCoord(minY), roundCoord(maxX), roundCoord(maxY)],
       lines: cleanLines,
     });
@@ -275,8 +394,8 @@ async function main() {
       .map((v) => String(v).trim());
     busStops.push({
       id: i + 1,
-      street: String(p.CALLE ?? '').trim(),
-      address: String(p.DIRECCION ?? '').trim(),
+      street: cleanStr(p.CALLE),
+      address: cleanStr(p.DIRECCION),
       lines,
       coords,
     });
@@ -292,7 +411,7 @@ async function main() {
     const p = f.properties ?? {};
     taxiStops.push({
       id: p.id ?? i + 1,
-      address: String(p.dirreccion ?? p.direccion ?? '').trim(),
+      address: cleanStr(p.dirreccion ?? p.direccion),
       coords,
     });
   }
@@ -316,8 +435,8 @@ async function main() {
     const p = f.properties ?? {};
     hospitals.push({
       id: p.id ?? i + 1,
-      name: String(p.nombre ?? 'Hospital').trim(),
-      address: String(p.dirreccion ?? p.direccion ?? '').trim(),
+      name: cleanStr(p.nombre ?? 'Hospital'),
+      address: cleanStr(p.dirreccion ?? p.direccion),
       coords,
     });
   }
@@ -333,6 +452,8 @@ async function main() {
     taxiStopCount: taxiStops.length,
     rampCount: ramps.length,
     hospitalCount: hospitals.length,
+    meteredByBarrioCount: meteredByBarrio,
+    meteredBarrios: [...METERED_BARRIOS],
     distinct: Object.fromEntries(
       Object.entries(distinct).map(([k, v]) => [k, mapToObj(v)])
     ),
@@ -348,13 +469,20 @@ async function main() {
   fs.writeFileSync(path.join(PROCESSED_DIR, 'taxi-stops.json'), JSON.stringify(taxiStops));
   fs.writeFileSync(path.join(PROCESSED_DIR, 'ramps.json'), JSON.stringify(ramps));
   fs.writeFileSync(path.join(PROCESSED_DIR, 'hospitals.json'), JSON.stringify(hospitals));
+  fs.writeFileSync(
+    path.join(PROCESSED_DIR, 'barrios-medido.json'),
+    JSON.stringify({ barrios: [...METERED_BARRIOS], count: meteredByBarrio })
+  );
 
   console.log(
-    `[ingest] Listo! Tramos: ${segments.length}, Motos: ${motoBays.length}, Colectivos: ${busStops.length}, Taxis: ${taxiStops.length}, Rampas/Vados: ${ramps.length}, Hospitales: ${hospitals.length}`
+    `[ingest] Listo! Tramos: ${segments.length}, Motos: ${motoBays.length}, Colectivos: ${busStops.length}, Taxis: ${taxiStops.length}, Rampas/Vados: ${ramps.length}, Hospitales: ${hospitals.length}, Tramos en barrios medidos: ${meteredByBarrio}`
   );
 }
 
-main().catch((err) => {
-  console.error('[ingest] Error:', err);
-  process.exit(1);
-});
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
+if (isMain) {
+  main().catch((err) => {
+    console.error('[ingest] Error:', err);
+    process.exit(1);
+  });
+}

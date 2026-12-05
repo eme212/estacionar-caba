@@ -20,6 +20,13 @@ export interface RawParkingSegment {
   normativa: string;
   horarioNormativa: string;
   tarifa: string;
+  /** Barrio donde cae el punto medio del tramo (polígonos BA Data). */
+  barrio?: string;
+  /**
+   * true si el tramo no figura como TARIFADO en el dataset pero está en un
+   * barrio que pasó completo a estacionamiento medido (aproximación).
+   */
+  zonaMedidaBarrio?: boolean;
   bbox: [number, number, number, number];
   lines: [number, number][][];
 }
@@ -65,6 +72,9 @@ export interface SideEvaluation {
   parity: string;
   status: ParkingStatus;
   isMetered: boolean;
+  /** De dónde sale el dato de parquímetro: dataset AGIP o inferido por barrio. */
+  meteredSource: 'dataset' | 'barrio' | null;
+  barrio: string | null;
   meteredScheduleText: string | null;
   ruleText: string;
   scheduleText: string;

@@ -125,3 +125,18 @@ test('PERMITIDO en días hábiles 7 a 21: fuera de horario queda para verificar,
   const night = evaluateSegment(seg, 3, 'car', new Date('2026-05-12T23:00:00-03:00'));
   assert.equal(night.status, 'CONDITIONAL');
 });
+
+test('Tramo en barrio medido (sin TARIFADO en dataset) se trata como parquímetro inferido', () => {
+  const seg = makeSegment({ barrio: 'Recoleta', zonaMedidaBarrio: true });
+  const day = evaluateSegment(seg, 3, 'car', new Date('2026-05-12T11:00:00-03:00'));
+  assert.equal(day.status, 'METERED');
+  assert.equal(day.meteredSource, 'barrio');
+  assert.match(day.meteredScheduleText ?? '', /Recoleta/);
+
+  const sunday = evaluateSegment(seg, 3, 'car', new Date('2026-05-17T11:00:00-03:00'));
+  assert.equal(sunday.status, 'ALLOWED');
+
+  const plain = evaluateSegment(makeSegment({}), 3, 'car', new Date('2026-05-12T11:00:00-03:00'));
+  assert.equal(plain.meteredSource, null);
+  assert.equal(plain.isMetered, false);
+});

@@ -13,12 +13,10 @@ import type {
   VehicleType,
 } from './types.js';
 
+// El texto ya llega corregido desde la ingesta (ver fixMojibake en
+// scripts/ingest-caba-data.mjs). Acá solo se normalizan espacios.
 function cleanText(raw: string): string {
-  return raw
-    .replaceAll('Â°', '°')
-    .replaceAll('Ãš', 'Ú')
-    .replaceAll('Ã', 'Í')
-    .trim();
+  return raw.replace(/\s+/g, ' ').trim();
 }
 
 function formatRemaining(minutesLeft: number): string {
@@ -187,12 +185,21 @@ export function evaluateSegment(
     scheduleDisplay = 'Las 24 horas';
   }
 
-  const isTarifado = segment.tarifa.toUpperCase() === 'TARIFADO';
+  const isTarifadoDataset = segment.tarifa.toUpperCase() === 'TARIFADO';
+  const isTarifadoBarrio = !isTarifadoDataset && segment.zonaMedidaBarrio === true;
+  const isTarifado = isTarifadoDataset || isTarifadoBarrio;
+  const meteredSource: SideEvaluation['meteredSource'] = isTarifadoDataset
+    ? 'dataset'
+    : isTarifadoBarrio
+      ? 'barrio'
+      : null;
   let meteredScheduleText: string | null = null;
 
   if (isTarifado && status !== 'FORBIDDEN') {
     const metered = isMeteredActive(ba);
-    meteredScheduleText = metered.scheduleSummary;
+    meteredScheduleText = isTarifadoBarrio
+      ? `${metered.scheduleSummary} · Zona medida de ${segment.barrio ?? 'este barrio'} (confirmá con el cartel)`
+      : metered.scheduleSummary;
     if (vehicle === 'car') {
       if (metered.active) {
         status = 'METERED';
@@ -215,6 +222,8 @@ export function evaluateSegment(
     parity: segment.paridad || 'S/N',
     status,
     isMetered: isTarifado,
+    meteredSource,
+    barrio: segment.barrio || null,
     meteredScheduleText,
     ruleText: formatRuleLabel(effectiveRule, vehicle),
     scheduleText: scheduleDisplay,
