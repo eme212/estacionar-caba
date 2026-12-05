@@ -18,43 +18,32 @@ import type {
   ParkingStatus,
 } from '@estacionar-caba/shared';
 import type { ParkedRecord } from '../hooks/useParkedVehicle';
+import { STATUS_COLORS } from '../statusColors';
 
 interface StatusAppearance {
-  bg: string;
-  dot: string;
-  badgeText: string;
+  color: string;
   Icon: typeof CheckCircle2;
 }
 
 const STATUS_STYLES: Record<ParkingStatus, StatusAppearance> = {
   ALLOWED: {
-    bg: 'bg-emerald-600',
-    dot: 'bg-emerald-400',
-    badgeText: 'text-emerald-300',
+    color: STATUS_COLORS.ALLOWED,
     Icon: CheckCircle2,
   },
   FORBIDDEN: {
-    bg: 'bg-rose-600',
-    dot: 'bg-rose-400',
-    badgeText: 'text-rose-300',
+    color: STATUS_COLORS.FORBIDDEN,
     Icon: XCircle,
   },
   METERED: {
-    bg: 'bg-purple-600',
-    dot: 'bg-purple-400',
-    badgeText: 'text-purple-300',
+    color: STATUS_COLORS.METERED,
     Icon: Timer,
   },
   CONDITIONAL: {
-    bg: 'bg-amber-600',
-    dot: 'bg-amber-400',
-    badgeText: 'text-amber-300',
+    color: STATUS_COLORS.CONDITIONAL,
     Icon: AlertTriangle,
   },
   OUTSIDE_CABA: {
-    bg: 'bg-zinc-700',
-    dot: 'bg-zinc-400',
-    badgeText: 'text-zinc-300',
+    color: STATUS_COLORS.OUTSIDE_CABA,
     Icon: MapPin,
   },
 };
@@ -62,20 +51,22 @@ const STATUS_STYLES: Record<ParkingStatus, StatusAppearance> = {
 function sideStatusLabel(
   status: ParkingStatus,
   isMetered: boolean
-): { text: string; cls: string } {
+): { text: string; color: string; cls: string } {
   if (status === 'METERED') {
-    return { text: 'Parquímetro (con tiempo)', cls: 'text-purple-300' };
+    return { text: 'Parquímetro (con tiempo)', color: STATUS_COLORS.METERED, cls: 'text-purple-300' };
   }
   if (status === 'ALLOWED' && isMetered) {
-    return { text: 'Parquímetro (gratis ahora)', cls: 'text-emerald-300' };
+    return { text: 'Parquímetro (gratis ahora)', color: STATUS_COLORS.ALLOWED, cls: 'text-emerald-300' };
   }
   switch (status) {
     case 'ALLOWED':
-      return { text: 'Permitido', cls: 'text-emerald-300' };
+      return { text: 'Permitido', color: STATUS_COLORS.ALLOWED, cls: 'text-emerald-300' };
     case 'FORBIDDEN':
-      return { text: 'Prohibido', cls: 'text-rose-300' };
+      return { text: 'Prohibido', color: STATUS_COLORS.FORBIDDEN, cls: 'text-rose-300' };
+    case 'OUTSIDE_CABA':
+      return { text: 'Sin dato', color: STATUS_COLORS.OUTSIDE_CABA, cls: 'text-slate-300' };
     default:
-      return { text: 'Verificar', cls: 'text-amber-300' };
+      return { text: 'Verificar', color: STATUS_COLORS.CONDITIONAL, cls: 'text-amber-300' };
   }
 }
 
@@ -131,7 +122,7 @@ export function StatusCard({
 
   if (variant === 'hero') {
     return (
-      <div className={`${style.bg} text-white px-4 py-3 transition-colors duration-200 shadow-lg`}>
+      <div className="text-white px-4 py-3 transition-colors duration-200 shadow-lg" style={{ backgroundColor: style.color }}>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-sm font-bold truncate">{streetLabel}</p>
@@ -239,7 +230,8 @@ export function StatusCard({
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <span
-            className={`w-4 h-4 rounded-full shrink-0 ${style.dot} shadow-sm`}
+            className="w-4 h-4 rounded-full shrink-0 shadow-sm"
+            style={{ backgroundColor: style.color }}
           />
           <div className="min-w-0">
             <div className="text-base font-extrabold leading-tight truncate">
@@ -267,8 +259,12 @@ export function StatusCard({
                 <div className="text-zinc-400 capitalize">
                   Mano {side.side} ({side.parity})
                 </div>
-                <div className={`font-bold mt-0.5 ${lbl.cls}`}>
-                  {lbl.text} · {side.distanceMeters} m
+                <div className={`font-bold mt-0.5 flex items-center gap-1.5 ${lbl.cls}`}>
+                  <span
+                    className="inline-block w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: lbl.color }}
+                  />
+                  <span>{lbl.text} · {side.distanceMeters} m</span>
                 </div>
               </div>
             );

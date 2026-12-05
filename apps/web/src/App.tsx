@@ -154,7 +154,7 @@ export function App() {
       )}
 
       {/* Map Container */}
-      <div className="relative flex-1 min-h-0">
+      <div className={`relative flex-1 min-h-0 ${layoutMode === 'floating' ? 'layout-floating' : 'layout-hero'}`}>
         <ParkingMap
           position={position}
           mode={mode}
@@ -325,7 +325,7 @@ export function App() {
         <button
           onClick={() => setRecenterSignal((s) => s + 1)}
           className={`absolute right-3 z-10 w-10 h-10 rounded-full bg-zinc-900/90 border border-zinc-700 text-zinc-100 flex items-center justify-center shadow-lg cursor-pointer hover:bg-zinc-800 ${
-            layoutMode === 'floating' ? 'bottom-76' : 'bottom-4'
+            layoutMode === 'floating' ? 'bottom-[26.5rem] md:bottom-76' : 'bottom-24'
           }`}
           title="Centrar mapa"
         >
@@ -341,7 +341,7 @@ export function App() {
 
         {/* Floating Bottom Card (Propuesta B) */}
         {layoutMode === 'floating' && (
-          <div className="absolute bottom-3 left-3 right-3 z-10 max-w-xl mx-auto">
+          <div className="absolute bottom-3 left-3 right-3 z-10 max-w-xl mx-auto max-md:max-h-[38dvh] max-md:overflow-y-auto max-md:rounded-3xl">
             <StatusCard
               data={data}
               loading={loading}

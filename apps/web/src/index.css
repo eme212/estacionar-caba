@@ -28,3 +28,54 @@ body,
 .gps-pulse-ring {
   animation: gps-pulse 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
 }
+
+/* Popups seguros del mapa */
+.parking-popup .maplibregl-popup-content {
+  background: #ffffff;
+  color: #18181b;
+  border-radius: 12px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 4px 10px -4px rgba(0, 0, 0, 0.12);
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.parking-popup-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 240px;
+}
+
+.parking-popup-title {
+  font-weight: 700;
+  color: #09090b;
+}
+
+.parking-popup-line {
+  color: #27272a;
+}
+
+.parking-popup-detail {
+  color: #71717a;
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+/* Evitar solapamiento entre controles/atribución de MapLibre y la tarjeta inferior */
+@media (min-width: 768px) {
+  .layout-floating .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib {
+    max-width: calc(50vw - 305px);
+  }
+}
+
+@media (max-width: 767px) {
+  .layout-floating .maplibregl-ctrl-bottom-right {
+    bottom: 21.5rem;
+  }
+
+  .layout-floating .maplibregl-ctrl-bottom-left {
+    bottom: 21.5rem;
+    max-width: calc(100vw - 5rem);
+  }
+}
