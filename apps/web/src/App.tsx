@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   Bike,
   Car,
@@ -14,13 +14,14 @@ import type {
   VehicleType,
 } from '@estacionar-caba/shared';
 import { AddressSearch } from './components/AddressSearch';
-import {
-  ParkingMap,
-  type MapLayerVisibility,
-} from './components/ParkingMap';
+import type { MapLayerVisibility } from './components/ParkingMap';
 import { StatusCard } from './components/StatusCards';
 import { useGeolocation } from './hooks/useGeolocation';
 import { useParkedVehicle } from './hooks/useParkedVehicle';
+
+const ParkingMap = lazy(() =>
+  import('./components/ParkingMap').then((m) => ({ default: m.ParkingMap }))
+);
 
 type LayoutMode = 'floating' | 'hero';
 type TimePreset = 'now' | 'weekday_day' | 'weekday_night' | 'weekend';
@@ -155,22 +156,30 @@ export function App() {
 
       {/* Map Container */}
       <div className={`relative flex-1 min-h-0 ${layoutMode === 'floating' ? 'layout-floating' : 'layout-hero'}`}>
-        <ParkingMap
-          position={position}
-          mode={mode}
-          vehicle={vehicle}
-          layers={layers}
-          nearbySegments={data?.nearbySegments ?? null}
-          nearestAllowedAlternative={data?.nearestAllowedAlternative ?? null}
-          parkedVehicle={parked}
-          nearbyMotoBays={data?.nearbyMotoBays ?? []}
-          nearbyBusStops={data?.nearbyBusStops ?? []}
-          nearbyTaxiStops={data?.nearbyTaxiStops ?? []}
-          nearbyRamps={data?.nearbyRamps ?? []}
-          nearbyHospitals={data?.nearbyHospitals ?? []}
-          recenterSignal={recenterSignal}
-          onMapPick={setSimulatedPosition}
-        />
+        <Suspense
+          fallback={
+            <div className="w-full h-full flex items-center justify-center bg-zinc-900 text-zinc-400 text-sm">
+              Cargando mapa…
+            </div>
+          }
+        >
+          <ParkingMap
+            position={position}
+            mode={mode}
+            vehicle={vehicle}
+            layers={layers}
+            nearbySegments={data?.nearbySegments ?? null}
+            nearestAllowedAlternative={data?.nearestAllowedAlternative ?? null}
+            parkedVehicle={parked}
+            nearbyMotoBays={data?.nearbyMotoBays ?? []}
+            nearbyBusStops={data?.nearbyBusStops ?? []}
+            nearbyTaxiStops={data?.nearbyTaxiStops ?? []}
+            nearbyRamps={data?.nearbyRamps ?? []}
+            nearbyHospitals={data?.nearbyHospitals ?? []}
+            recenterSignal={recenterSignal}
+            onMapPick={setSimulatedPosition}
+          />
+        </Suspense>
 
         {/* Floating Top Controls (Propuesta B) */}
         {layoutMode === 'floating' && (
