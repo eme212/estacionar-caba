@@ -203,6 +203,7 @@ export function App() {
             position={position}
             mode={mode}
             vehicle={vehicle}
+            hasSidePanel={layoutMode === 'floating'}
             layers={layers}
             nearbySegments={data?.nearbySegments ?? null}
             nearestAllowedAlternative={data?.nearestAllowedAlternative ?? null}
@@ -219,7 +220,7 @@ export function App() {
 
         {/* Floating Top Controls (Propuesta B) */}
         {layoutMode === 'floating' && (
-          <div className="absolute top-3 left-3 right-3 z-10 flex flex-col gap-2 pointer-events-none">
+          <div className="absolute top-3 left-3 right-3 md:left-[404px] z-10 flex flex-col gap-2 pointer-events-none">
             <div className="pointer-events-auto bg-zinc-900/92 backdrop-blur-md border border-zinc-700/80 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-lg">
               <div className="min-w-0">
                 <div className="text-xs font-bold text-zinc-100 truncate">
@@ -399,7 +400,7 @@ export function App() {
           onClick={() => setRecenterSignal((s) => s + 1)}
           className={`absolute z-10 w-10 h-10 rounded-full bg-zinc-900/90 border border-zinc-700 text-zinc-100 flex items-center justify-center shadow-lg cursor-pointer hover:bg-zinc-800 ${
             layoutMode === 'floating'
-              ? `right-14 bottom-[calc(var(--card-h)+1.5rem)] md:right-3 md:bottom-76 ${
+              ? `right-14 bottom-[calc(var(--card-h)+1.5rem)] md:bottom-3 md:right-3 ${
                   cardExpanded ? 'max-md:hidden' : ''
                 }`
               : 'right-3 bottom-24'
@@ -411,15 +412,21 @@ export function App() {
 
         {/* Error Toast */}
         {(error || apiError) && (
-          <div className="absolute left-3 right-16 bottom-[calc(var(--card-h)+5.25rem)] md:bottom-76 z-10 bg-amber-950/90 border border-amber-700 text-amber-200 text-xs px-3 py-2 rounded-xl shadow-lg">
+          <div
+            className={`absolute left-3 right-16 bottom-[calc(var(--card-h)+5.25rem)] z-10 bg-amber-950/90 border border-amber-700 text-amber-200 text-xs px-3 py-2 rounded-xl shadow-lg ${
+              layoutMode === 'floating'
+                ? 'md:left-[404px] md:bottom-3'
+                : 'md:bottom-24'
+            }`}
+          >
             {error || apiError}
           </div>
         )}
 
-        {/* Floating Bottom Card (Propuesta B) */}
+        {/* Floating Bottom Card / Desktop Side Panel */}
         {layoutMode === 'floating' && (
           <div
-            className={`absolute bottom-3 left-3 right-3 z-10 max-w-md lg:max-w-xl mx-auto max-md:overflow-y-auto max-md:rounded-3xl ${
+            className={`absolute bottom-3 left-3 right-3 z-10 max-w-md lg:max-w-xl mx-auto md:mx-0 md:left-3 md:top-3 md:bottom-3 md:right-auto md:w-[380px] md:max-w-[380px] md:max-h-[calc(100dvh-1.5rem)] md:rounded-2xl md:overflow-y-auto md:pointer-events-none max-md:overflow-y-auto max-md:rounded-3xl ${
               cardExpanded ? 'max-md:max-h-[72dvh]' : 'max-md:max-h-[18dvh]'
             }`}
           >
