@@ -1,0 +1,7 @@
+node_modules/
+dist/
+data/raw/
+data/processed/*.json
+!data/processed/.gitkeep
+.env
+*.log

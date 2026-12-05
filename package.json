@@ -1,0 +1,21 @@
+{
+  "name": "estacionar-caba",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "ingest": "node scripts/ingest-caba-data.mjs",
+    "vercel-build": "node scripts/ingest-caba-data.mjs --if-missing && npm run build",
+    "dev": "concurrently -n API,WEB -c cyan,green \"npm run dev --workspace=apps/api\" \"npm run dev --workspace=apps/web\"",
+    "build": "npm run build --workspace=packages/shared && npm run build --workspace=apps/api && npm run build --workspace=apps/web",
+    "test": "npm test --workspace=packages/shared && npm test --workspace=apps/api"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  }
+}

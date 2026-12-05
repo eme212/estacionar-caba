@@ -1,0 +1,366 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Bike,
+  Car,
+  Crosshair,
+  LayoutPanelTop,
+  Map as MapIcon,
+  Navigation,
+} from 'lucide-react';
+import type {
+  AllowedAlternative,
+  GeocodeResult,
+  ParkingCheckResponse,
+  VehicleType,
+} from '@estacionar-caba/shared';
+import { AddressSearch } from './components/AddressSearch';
+import {
+  ParkingMap,
+  type MapLayerVisibility,
+} from './components/ParkingMap';
+import { StatusCard } from './components/StatusCards';
+import { useGeolocation } from './hooks/useGeolocation';
+import { useParkedVehicle } from './hooks/useParkedVehicle';
+
+type LayoutMode = 'floating' | 'hero';
+type TimePreset = 'now' | 'weekday_day' | 'weekday_night' | 'weekend';
+
+const TIME_PRESET_ISO: Record<TimePreset, string | null> = {
+  now: null,
+  weekday_day: '2026-05-12T15:30:00-03:00',
+  weekday_night: '2026-05-12T22:00:00-03:00',
+  weekend: '2026-05-16T15:30:00-03:00',
+};
+
+const CABA_PRESETS = [
+  { label: 'Parquímetro (Alvear)', lat: -34.590907, lng: -58.384079 },
+  { label: 'Av. Corrientes', lat: -34.60395, lng: -58.41095 },
+  { label: 'Hosp. Gutiérrez', lat: -34.594191, lng: -58.412073 },
+  { label: 'Palermo (Gorriti)', lat: -34.58895, lng: -58.43025 },
+  { label: 'Microcentro (Motos)', lat: -34.6072, lng: -58.3818 },
+];
+
+export function App() {
+  const { mode, position, error, setSimulatedPosition, requestGps } =
+    useGeolocation();
+  const { parked, markParkedHere, clearParked } = useParkedVehicle();
+  const [vehicle, setVehicle] = useState<VehicleType>('car');
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>('floating');
+  const [timePreset, setTimePreset] = useState<TimePreset>('now');
+  const [layers, setLayers] = useState<MapLayerVisibility>({
+    busStops: true,
+    ramps: true,
+    hospitals: true,
+    taxis: true,
+  });
+  const [recenterSignal, setRecenterSignal] = useState(0);
+  const [data, setData] = useState<ParkingCheckResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  const fetchParking = useCallback(async () => {
+    setLoading(true);
+    setApiError(null);
+    try {
+      const qs = new URLSearchParams({
+        lat: String(position.lat),
+        lng: String(position.lng),
+        vehicle,
+        radius: '150',
+      });
+      const atIso = TIME_PRESET_ISO[timePreset];
+      if (atIso) qs.set('at', atIso);
+
+      const res = await fetch(`/api/parking/check?${qs.toString()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json: ParkingCheckResponse = await res.json();
+      setData(json);
+    } catch (err) {
+      setApiError(
+        err instanceof Error ? err.message : 'Error consultando el servidor'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [position.lat, position.lng, vehicle, timePreset]);
+
+  useEffect(() => {
+    fetchParking();
+  }, [fetchParking]);
+
+  const toggleLayer = (key: keyof MapLayerVisibility) => {
+    setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleSelectAddress = (result: GeocodeResult) => {
+    setSimulatedPosition(result.lat, result.lng);
+  };
+
+  const handleSelectAlternative = (alt: AllowedAlternative) => {
+    setSimulatedPosition(alt.coords[1], alt.coords[0]);
+  };
+
+  const streetHeader = data?.primarySide
+    ? `${data.primarySide.streetName} ${data.primarySide.addressRange}`
+    : 'Buscando cuadra...';
+
+  return (
+    <div className="h-full w-full flex flex-col bg-zinc-950 text-zinc-100 overflow-hidden">
+      {/* Top Bar / Hero Mode */}
+      {layoutMode === 'hero' && (
+        <div className="shrink-0 z-20">
+          <div className="px-3 py-2 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setVehicle('car')}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer ${
+                  vehicle === 'car'
+                    ? 'bg-emerald-500 text-zinc-950'
+                    : 'bg-zinc-800 text-zinc-300'
+                }`}
+              >
+                <Car className="w-3.5 h-3.5" /> Auto / Trafic
+              </button>
+              <button
+                onClick={() => setVehicle('moto')}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer ${
+                  vehicle === 'moto'
+                    ? 'bg-cyan-400 text-zinc-950'
+                    : 'bg-zinc-800 text-zinc-300'
+                }`}
+              >
+                <Bike className="w-3.5 h-3.5" /> Moto
+              </button>
+            </div>
+
+            <button
+              onClick={() => setLayoutMode('floating')}
+              className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-zinc-800 border border-zinc-700 text-zinc-200 flex items-center gap-1 cursor-pointer"
+              title="Cambiar a Mapa Fullscreen"
+            >
+              <MapIcon className="w-3.5 h-3.5" /> Mapa Full
+            </button>
+          </div>
+          <StatusCard
+            data={data}
+            loading={loading}
+            accuracy={mode === 'gps' ? position.accuracy : null}
+            variant="hero"
+            parkedVehicle={parked}
+            onJumpToCaba={() => setSimulatedPosition(-34.590907, -58.384079)}
+            onSelectAlternative={handleSelectAlternative}
+          />
+        </div>
+      )}
+
+      {/* Map Container */}
+      <div className="relative flex-1 min-h-0">
+        <ParkingMap
+          position={position}
+          mode={mode}
+          vehicle={vehicle}
+          layers={layers}
+          nearbySegments={data?.nearbySegments ?? null}
+          nearestAllowedAlternative={data?.nearestAllowedAlternative ?? null}
+          parkedVehicle={parked}
+          nearbyMotoBays={data?.nearbyMotoBays ?? []}
+          nearbyBusStops={data?.nearbyBusStops ?? []}
+          nearbyTaxiStops={data?.nearbyTaxiStops ?? []}
+          nearbyRamps={data?.nearbyRamps ?? []}
+          nearbyHospitals={data?.nearbyHospitals ?? []}
+          recenterSignal={recenterSignal}
+          onMapPick={setSimulatedPosition}
+        />
+
+        {/* Floating Top Controls (Propuesta B) */}
+        {layoutMode === 'floating' && (
+          <div className="absolute top-3 left-3 right-3 z-10 flex flex-col gap-2 pointer-events-none">
+            <div className="pointer-events-auto bg-zinc-900/92 backdrop-blur-md border border-zinc-700/80 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-lg">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-zinc-100 truncate">
+                  {streetHeader}
+                </div>
+                <div className="text-xs text-zinc-400 flex items-center gap-1.5">
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      mode === 'gps' ? 'bg-emerald-400' : 'bg-sky-400'
+                    }`}
+                  />
+                  {mode === 'gps'
+                    ? `GPS en vivo ${position.accuracy ? `(±${Math.round(position.accuracy)} m)` : ''}`
+                    : 'Modo simular (tocá el mapa)'}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => setVehicle(vehicle === 'car' ? 'moto' : 'car')}
+                  className="px-2.5 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-zinc-700"
+                >
+                  {vehicle === 'car' ? (
+                    <>
+                      <Car className="w-3.5 h-3.5 text-emerald-400" /> Auto/Trafic
+                    </>
+                  ) : (
+                    <>
+                      <Bike className="w-3.5 h-3.5 text-cyan-400" /> Moto
+                    </>
+                  )}
+                </button>
+                <button
+                  onClick={() => setLayoutMode('hero')}
+                  className="p-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-zinc-200 cursor-pointer hover:bg-zinc-700"
+                  title="Cambiar a Vista Semáforo"
+                >
+                  <LayoutPanelTop className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Buscador de dirección USIG CABA */}
+            <AddressSearch onSelect={handleSelectAddress} />
+
+            {/* Mode, Time & Layer Toggles */}
+            <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+              <button
+                onClick={() =>
+                  mode === 'gps'
+                    ? setSimulatedPosition(position.lat, position.lng)
+                    : requestGps()
+                }
+                className={`text-xs font-semibold px-2.5 py-1 rounded-full border cursor-pointer flex items-center gap-1 ${
+                  mode === 'gps'
+                    ? 'bg-emerald-950/90 border-emerald-500/60 text-emerald-300'
+                    : 'bg-sky-950/90 border-sky-500/60 text-sky-300'
+                }`}
+              >
+                <Navigation className="w-3 h-3" />
+                {mode === 'gps' ? 'GPS Activo (Simular)' : 'Volver a GPS Real'}
+              </button>
+
+              <select
+                value={timePreset}
+                onChange={(e) => setTimePreset(e.target.value as TimePreset)}
+                className="text-xs font-medium px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700 text-zinc-200 cursor-pointer"
+                aria-label="Horario de consulta"
+              >
+                <option value="now">Hora actual</option>
+                <option value="weekday_day">Simular: Mar 15:30 hs</option>
+                <option value="weekday_night">Simular: Mar 22:00 hs</option>
+                <option value="weekend">Simular: Sáb 15:30 hs</option>
+              </select>
+
+              <button
+                onClick={() => toggleLayer('busStops')}
+                className={`text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
+                  layers.busStops
+                    ? 'bg-sky-950/90 border-sky-500/70 text-sky-200'
+                    : 'bg-zinc-900/80 border-zinc-700 text-zinc-400'
+                }`}
+              >
+                🚌 Colectivos
+              </button>
+              <button
+                onClick={() => toggleLayer('ramps')}
+                className={`text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
+                  layers.ramps
+                    ? 'bg-blue-950/90 border-blue-500/70 text-blue-200'
+                    : 'bg-zinc-900/80 border-zinc-700 text-zinc-400'
+                }`}
+              >
+                ♿ Rampas
+              </button>
+              <button
+                onClick={() => toggleLayer('hospitals')}
+                className={`text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
+                  layers.hospitals
+                    ? 'bg-red-950/90 border-red-500/70 text-red-200'
+                    : 'bg-zinc-900/80 border-zinc-700 text-zinc-400'
+                }`}
+              >
+                🚑 Hospitales
+              </button>
+              <button
+                onClick={() => toggleLayer('taxis')}
+                className={`text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
+                  layers.taxis
+                    ? 'bg-yellow-950/90 border-yellow-500/70 text-yellow-200'
+                    : 'bg-zinc-900/80 border-zinc-700 text-zinc-400'
+                }`}
+              >
+                🚕 Taxis
+              </button>
+            </div>
+
+            {/* CABA Quick Presets */}
+            {(mode === 'sim' || data?.overallStatus === 'OUTSIDE_CABA') && (
+              <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+                {CABA_PRESETS.map((p) => (
+                  <button
+                    key={p.label}
+                    onClick={() => setSimulatedPosition(p.lat, p.lng)}
+                    className="text-xs px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700 text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                  >
+                    📍 {p.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="pointer-events-none flex flex-wrap items-center gap-1.5">
+              <span className="text-xs px-2 py-0.5 rounded-full bg-zinc-950/85 border border-zinc-700 text-emerald-400 font-semibold">
+                ● Permitido
+              </span>
+              <span className="text-xs px-2 py-0.5 rounded-full bg-zinc-950/85 border border-purple-500/60 text-purple-300 font-semibold">
+                ● Parquímetro (tiempo)
+              </span>
+              <span className="text-xs px-2 py-0.5 rounded-full bg-zinc-950/85 border border-zinc-700 text-rose-400 font-semibold">
+                ● Prohibido
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Recenter Button */}
+        <button
+          onClick={() => setRecenterSignal((s) => s + 1)}
+          className={`absolute right-3 z-10 w-10 h-10 rounded-full bg-zinc-900/90 border border-zinc-700 text-zinc-100 flex items-center justify-center shadow-lg cursor-pointer hover:bg-zinc-800 ${
+            layoutMode === 'floating' ? 'bottom-76' : 'bottom-4'
+          }`}
+          title="Centrar mapa"
+        >
+          <Crosshair className="w-5 h-5" />
+        </button>
+
+        {/* Error Toast */}
+        {(error || apiError) && (
+          <div className="absolute left-3 right-16 bottom-76 z-10 bg-amber-950/90 border border-amber-700 text-amber-200 text-xs px-3 py-2 rounded-xl shadow-lg">
+            {error || apiError}
+          </div>
+        )}
+
+        {/* Floating Bottom Card (Propuesta B) */}
+        {layoutMode === 'floating' && (
+          <div className="absolute bottom-3 left-3 right-3 z-10 max-w-xl mx-auto">
+            <StatusCard
+              data={data}
+              loading={loading}
+              accuracy={mode === 'gps' ? position.accuracy : null}
+              variant="floating"
+              parkedVehicle={parked}
+              onJumpToCaba={() => setSimulatedPosition(-34.590907, -58.384079)}
+              onSelectAlternative={handleSelectAlternative}
+              onParkHere={() => markParkedHere(position.lat, position.lng, data)}
+              onGoToParked={() =>
+                parked && setSimulatedPosition(parked.lat, parked.lng)
+              }
+              onClearParked={clearParked}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default App;
