@@ -9,6 +9,11 @@ export default async function handler(req: any, res: any) {
     return;
   }
 
+  if (q.length > 100) {
+    res.status(400).json({ error: 'La búsqueda es demasiado larga.' });
+    return;
+  }
+
   try {
     const results = await searchCabaAddresses(q);
     res.status(200).json({ results });
