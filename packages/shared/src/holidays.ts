@@ -1,6 +1,15 @@
 const AR_TIMEZONE = 'America/Argentina/Buenos_Aires';
 
 /**
+ * Los días "no laborables con fines turísticos" se tratan igual que los feriados.
+ * Verificado 2026-12-06: el Código de Tránsito (art. 7.1.2 y 7.4.7) habla de "días hábiles"
+ * y "domingos y feriados: sin tarifar"; no menciona los no laborables. En la práctica, los
+ * cronogramas de servicios del GCBA (citados por La Nación para el 23/3, 10/7 y 7/12 de 2026)
+ * informan que esos días no rige el estacionamiento medido y se puede estacionar en avenidas
+ * (con excepciones señalizadas). No encontramos la norma primaria que lo diga explícitamente,
+ * por eso la app avisa siempre que la señalización local manda.
+ */
+/**
  * Feriados nacionales en Argentina (2025-2027) en formato YYYY-MM-DD.
  * Incluye inamovibles, trasladables y turísticos relevantes para estacionamiento en avenidas CABA.
  */
