@@ -136,6 +136,7 @@ export function evaluateSegment(
   let status: ParkingStatus = 'CONDITIONAL';
   let nextChangeText: string | null = null;
   let scheduleDisplay = effectiveSchedule || '24 horas';
+  let ruleTextOverride: string | null = null;
 
   const isForbiddenRule = ruleUpper.includes('PROHIBIDO');
   const isAllowedRule = ruleUpper.includes('PERMITIDO');
@@ -150,6 +151,9 @@ export function evaluateSegment(
         nextChangeText = 'Se habilita hoy a las 21:00 hs';
       } else {
         status = 'ALLOWED';
+        // La prohibición solo rige días hábiles 07 a 21: fuera de esa ventana
+        // el texto no puede decir "Prohibido" a secas (contradice el título).
+        ruleTextOverride = `Permitido ahora (${formatRuleLabel(effectiveRule, vehicle).toLowerCase()} días hábiles de 07 a 21 hs)`;
         if (isWorkingDay && ba.minutesOfDay < 7 * 60) {
           nextChangeText = 'Permitido hasta las 07:00 hs';
         } else if (ba.isHoliday) {
@@ -227,7 +231,7 @@ export function evaluateSegment(
     meteredSource,
     barrio: segment.barrio || null,
     meteredScheduleText,
-    ruleText: formatRuleLabel(effectiveRule, vehicle),
+    ruleText: ruleTextOverride ?? formatRuleLabel(effectiveRule, vehicle),
     scheduleText: scheduleDisplay,
     tarifa: segment.tarifa,
     nextChangeText,
