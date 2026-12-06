@@ -4,11 +4,15 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  define: {
+    __BUILD_ID__: JSON.stringify(new Date().toISOString().slice(0, 16)),
+  },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // 'prompt' permite mostrar UpdateToast 2s en onNeedRefresh antes de llamar updateSW(true)
+      registerType: 'prompt',
       includeAssets: ['icon.svg'],
       manifest: {
         name: 'EstacionarCABA — ¿Puedo estacionar acá?',
@@ -31,6 +35,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: false,
+        navigateFallbackDenylist: [/^\/api\//],
       },
     }),
   ],

@@ -55,6 +55,10 @@ export function LegalDisclaimerModal() {
         >
           Entendido
         </button>
+
+        <p className="mt-3 text-center text-[11px] text-zinc-500">
+          Versión {__BUILD_ID__}
+        </p>
       </div>
     </div>
   );
