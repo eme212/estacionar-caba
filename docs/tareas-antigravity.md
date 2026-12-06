@@ -239,3 +239,82 @@ En `vite.config.ts`, dentro de `VitePWA`:
 3. Repetirlo con la app instalada (ícono en escritorio o celular): cerrar, dejar pasar un deploy, abrir: debe llegar a la versión nueva en la primera o segunda apertura.
 4. Verificar que no entra en loop de recargas (consola sin recargas repetidas) y que `/api/*` sigue devolviendo datos frescos (pestaña Network, sin "(ServiceWorker)").
 5. `npm test` y `npm run build` OK.
+
+
+## Tarea 10: íconos PNG y apple-touch-icon
+
+Objetivo: que al instalar la PWA en iPhone y en Android el ícono se vea bien. Hoy solo existe `/icon.svg` y iOS Safari y algunos launchers lo ignoran o lo recortan mal.
+
+Archivos: `apps/web/public/` (PNGs nuevos), `apps/web/vite.config.ts`, `apps/web/index.html`. Nada más.
+
+- Generar desde `icon.svg` (con `sharp` como devDependency, o cualquier herramienta gratuita) los archivos `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` (con margen de seguridad del 20% para que el recorte circular no corte el dibujo) y `apple-touch-icon.png` de 180x180 (sin transparencia, fondo del color del ícono).
+- En el manifest de `VitePWA` listar: SVG (se mantiene), 192 (`purpose: 'any'`), 512 (`purpose: 'any'`) y 512 maskable (`purpose: 'maskable'`). No mezclar `any maskable` en un mismo ícono.
+- En `index.html` agregar `<link rel="apple-touch-icon" href="/apple-touch-icon.png" />`.
+- Agregar los PNG a `includeAssets` para que queden en el precache.
+
+### Cómo validar
+1. `npm run build`: los PNG aparecen en `apps/web/dist`.
+2. Chrome > F12 > Application > Manifest: sin advertencias de íconos, se ven los tres PNG y el maskable se previsualiza sin cortes.
+3. Instalada en un iPhone (o en el simulador de Safari), el ícono de la pantalla de inicio es el nuestro y no una captura de la página.
+4. `npm test` y `npm run build` OK.
+
+
+## Tarea 11: headers de seguridad y caché corta en la API
+
+Objetivo: endurecer lo básico y ahorrar invocaciones de las funciones de Vercel (plan Hobby, cuota limitada). Sale de `docs/seguridad-y-base-de-datos.md`.
+
+Archivos: `vercel.json`, `api/geocode.ts`, `api/parking/check.ts`, `apps/web/src` (solo el lugar donde se arma la llamada a `/api/parking/check`). No tocar `packages/shared` ni `data/`.
+
+### 11.1 Headers en `vercel.json`
+Agregar `headers` para `/(.*)` con `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y `Referrer-Policy: strict-origin-when-cross-origin`. No agregar `Content-Security-Policy` en esta tarea (se puede romper el mapa y Analytics; queda para otra). Revisar que los rewrites existentes sigan igual.
+
+### 11.2 Caché corta
+- `api/parking/check.ts`: hoy responde `Cache-Control: no-store`. Cambiarlo a `public, s-maxage=30, stale-while-revalidate=30`. La respuesta depende del momento, pero 30 segundos de diferencia no cambian un veredicto de estacionamiento.
+- `api/geocode.ts`: `public, s-maxage=3600` para respuestas 200 (las direcciones no cambian). En errores 400/502 no cachear (`no-store`).
+- En el cliente, redondear lat/lng a 4 decimales (unos 11 m) solo para armar la URL de `/api/parking/check`, así varias consultas cercanas pegan en la misma caché. No redondear lo que se usa para dibujar el pin ni la distancia a alternativas.
+- Cuando se use el parámetro `at` (Tarea 13), redondear a minutos para que la caché también sirva.
+
+### Cómo validar
+1. `npm run build` y desplegar la rama (preview de Vercel). En DevTools > Network, la respuesta de `/` trae los tres headers; la de `/api/parking/check` trae `s-maxage=30`.
+2. Dos consultas seguidas al mismo punto dentro de 30 s: la segunda devuelve `x-vercel-cache: HIT`.
+3. Un error 400 (por ejemplo `?q=ab` en geocode) no trae `s-maxage`.
+4. El mapa, Analytics y el botón Reportar siguen funcionando (los headers no los rompen).
+5. `npm test` y `npm run build` OK.
+
+
+## Tarea 12: "Cómo llegar" a Google Maps y "hace X min" en "Estacioné acá"
+
+Objetivo: que en la calle se pueda navegar hasta el auto o hasta un lugar permitido. Hoy "Ir →" solo mueve el pin del mapa interno.
+
+Archivos: `apps/web/src/components/StatusCards.tsx`, `apps/web/src/hooks/useParkedVehicle.ts` (o donde esté `parkedVehicle`), y un helper nuevo chico (por ejemplo `apps/web/src/lib/maps.ts`). No tocar el motor ni la API.
+
+- Helper `mapsDirectionsUrl(lat, lng)` que arma `https://www.google.com/maps/dir/?api=1&destination=LAT,LNG` (con `travelmode=walking`). Abrir con `target="_blank"` y `rel="noopener noreferrer"`.
+- Botón/link "Cómo llegar" para: el vehículo guardado, la alternativa permitida más cercana (`nearestAllowedAlternative`) y el cajón de motos cercano. Mantener el "Ir →" actual para el modo simular.
+- En la tarjeta "Estacioné acá" mostrar "Estacionaste hace X min" (o "X h Y min", "ayer") a partir de `parkedAtIso`, que se refresque cada minuto mientras la tarjeta esté visible. Sin descarga de `.ics` ni notificaciones.
+- Que no agrande la tarjeta compacta del celular: los links van en la misma fila de acciones, con texto corto.
+
+### Cómo validar
+1. Guardar "Estacioné acá", abrir "Cómo llegar": abre Google Maps con el destino en las coordenadas guardadas (verificar lat/lng en la URL).
+2. Simular una cuadra prohibida con alternativa cercana: el link de la alternativa apunta a sus coordenadas, no a las del usuario.
+3. En modo Moto cerca de Juncal 1800: el link del cajón apunta al cajón.
+4. "hace X min" cambia a los 60 s sin recargar; después de reabrir la app sigue contando desde `parkedAtIso`.
+5. Layout celular (390 x 844) sin desbordes. `npm test` y `npm run build` OK.
+
+
+## Tarea 13: selector libre de fecha y hora
+
+Objetivo: poder chequear si conviene dejar el auto una noche o un feriado puntual. La API ya acepta cualquier fecha ISO en `?at=`.
+
+Archivos: `apps/web/src/App.tsx` (y un componente nuevo chico si hace falta). No tocar la API ni el motor.
+
+- Mantener los presets actuales del `<select>` y sumar "Mañana 08:00", "Hoy 21:00" (si ya pasó, que no aparezca) y "Elegir día y hora".
+- "Elegir día y hora" muestra un `<input type="datetime-local">` con `min` en el momento actual y `max` a 12 meses. El valor se interpreta en hora de Buenos Aires aunque el celular esté en otra zona (Maxi está en Hungría): convertir con `-03:00` explícito al armar el ISO que va a `?at=`, no con la zona del dispositivo.
+- Mientras haya una hora simulada distinta de "ahora", mostrar una etiqueta visible en la tarjeta ("Simulando: lun 7 dic 21:00") para que no se confunda con el estado real.
+- Los datos de feriados llegan hasta 2027 (`getHolidayYearsCovered`): si la fecha elegida cae fuera, mostrar el aviso "No tenemos feriados cargados para ese año".
+
+### Cómo validar
+1. Elegir sábado 21:00 en una avenida: el veredicto coincide con el de `?at=` en la API para esa fecha (probar con curl).
+2. Elegir lunes 2026-12-07 (día no laborable): se trata como feriado (avenida permitida, parquímetro sin cargo).
+3. Desde un dispositivo con zona horaria distinta (cambiar la zona en DevTools > Sensors), la hora elegida sigue siendo hora de Buenos Aires.
+4. La etiqueta "Simulando" aparece y desaparece al volver a "Ahora".
+5. Layout celular sin desbordes. `npm test` y `npm run build` OK.
