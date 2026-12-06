@@ -74,31 +74,25 @@ body,
   margin-top: 2px;
 }
 
-/* Evitar solapamiento entre controles/atribución de MapLibre y la tarjeta/panel */
+/* Evitar solapamiento entre controles/atribución de MapLibre y la columna izquierda */
 @media (min-width: 768px) {
-  .layout-floating .maplibregl-ctrl-bottom-left {
-    left: 404px;
-  }
-
-  .layout-floating .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib {
-    box-sizing: border-box;
-    max-width: 155px;
-  }
-
   .layout-floating .maplibregl-ctrl-bottom-right {
-    bottom: 3.5rem;
+    display: flex;
+    flex-direction: row;
+    align-items: flex-end;
+    padding: 0 12px 12px 0;
   }
-}
 
-@media (min-width: 1024px) {
-  .layout-floating .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib {
-    max-width: 215px;
+  .layout-floating .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
+    order: 1;
+    margin: 0 20px 0 0;
+    max-width: calc(100vw - 480px);
+    box-sizing: border-box;
   }
-}
 
-@media (min-width: 1200px) {
-  .layout-floating .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib {
-    max-width: 280px;
+  .layout-floating .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group {
+    order: 2;
+    margin: 0 5px 48px 0;
   }
 }
 

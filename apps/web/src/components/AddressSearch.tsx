@@ -55,7 +55,12 @@ export function AddressSearch({ onSelect }: AddressSearchProps) {
   }, [query]);
 
   return (
-    <div ref={containerRef} className="relative w-full pointer-events-auto">
+    <div
+      ref={containerRef}
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+      className="relative w-full pointer-events-auto"
+    >
       <div className="flex items-center gap-2 bg-zinc-900/92 backdrop-blur-md border border-zinc-700/80 rounded-2xl px-3 py-2 shadow-lg">
         {loading ? (
           <Loader2 className="w-4 h-4 text-zinc-400 animate-spin shrink-0" />

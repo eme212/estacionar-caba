@@ -4,6 +4,7 @@ import {
   Bus,
   Car,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Lightbulb,
   MapPin,
@@ -347,7 +348,7 @@ export function StatusCard({
           type="button"
           onClick={onToggle}
           aria-expanded={expanded}
-          className="flex-1 min-w-0 text-left cursor-pointer md:cursor-default focus:outline-none"
+          className="flex-1 min-w-0 text-left cursor-pointer focus:outline-none"
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <span
@@ -360,7 +361,7 @@ export function StatusCard({
               </div>
               <div
                 className={`text-xs text-zinc-300 mt-0.5 ${
-                  expanded ? 'line-clamp-2' : 'max-md:line-clamp-1 md:line-clamp-2'
+                  expanded ? 'line-clamp-2' : 'line-clamp-1'
                 }`}
               >
                 {data.subheadline}
@@ -373,16 +374,30 @@ export function StatusCard({
           {!expanded && (
             <ReportButton
               data={data}
-              className="md:hidden text-[10px] text-white/70 underline underline-offset-2 whitespace-nowrap"
+              className="text-[10px] text-white/70 underline underline-offset-2 whitespace-nowrap"
             />
           )}
           <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-200">
             {data.query.buenosAiresTime} hs
           </span>
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={expanded}
+            aria-label={expanded ? 'Contraer tarjeta' : 'Expandir tarjeta'}
+            className="hidden md:inline-flex p-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 cursor-pointer"
+            title={expanded ? 'Contraer tarjeta' : 'Expandir tarjeta'}
+          >
+            <ChevronDown
+              className={`w-4 h-4 transition-transform ${
+                expanded ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
         </div>
       </div>
 
-      <div className={expanded ? 'block' : 'hidden md:block'}>
+      <div className={expanded ? 'block' : 'hidden'}>
         {displayedSides.length > 0 && (
           <>
             <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
