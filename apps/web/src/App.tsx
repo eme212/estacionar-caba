@@ -19,6 +19,7 @@ import { AddressSearch } from './components/AddressSearch';
 import { LegalDisclaimerModal } from './components/LegalDisclaimerModal';
 import type { MapLayerVisibility } from './components/ParkingMap';
 import { StatusCard } from './components/StatusCards';
+import { UpdateToast } from './components/UpdateToast';
 import { useGeolocation } from './hooks/useGeolocation';
 import { useParkedVehicle } from './hooks/useParkedVehicle';
 
@@ -488,6 +489,7 @@ export function App() {
           </div>
         )}
       </div>
+      <UpdateToast />
       <LegalDisclaimerModal />
     </div>
   );

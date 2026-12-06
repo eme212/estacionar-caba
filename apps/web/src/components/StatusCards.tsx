@@ -558,7 +558,8 @@ export function StatusCard({
             ⚠️ Tocá los íconos del mapa (🚌, ♿, 🚕, 🚑, ⏱️ P$) para ver detalles. La cartelería física siempre manda.
           </p>
 
-          <div className="flex justify-end">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] text-zinc-500">v{__BUILD_ID__}</span>
             <ReportButton data={data} />
           </div>
         </div>
