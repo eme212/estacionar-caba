@@ -204,3 +204,38 @@ En `StatusCards.tsx`, variante floating:
 4. En modo Moto cerca de Juncal 1800 un martes a las 11, aparece el chip "🏍️ Cajón de motos a X m" y el mensaje del motor dice "Zona tarifada: las motos pagan tarifa propia".
 5. `npm test` y `npm run build` OK.
 
+
+## Tarea 9: que la app instalada (PWA) se actualice sola
+
+Objetivo: hoy, después de cada deploy, el service worker sigue sirviendo la versión vieja y hay que limpiar la caché a mano (F12 > Application > Clear site data). Hay que lograr que la app detecte la versión nueva, la active y se recargue sola (o avise con un botón), sin tocar DevTools.
+
+Contexto: `apps/web/vite.config.ts` ya usa `VitePWA({ registerType: 'autoUpdate' })`, pero no hay código propio de registro en `apps/web/src`. Aun con autoUpdate, la pestaña abierta sigue con el JS viejo hasta recargar, y la PWA instalada casi nunca vuelve a chequear si hay un SW nuevo.
+
+Archivos: `apps/web/vite.config.ts`, `apps/web/src/main.tsx`, un componente nuevo `apps/web/src/components/UpdateToast.tsx` y `apps/web/src/App.tsx` (solo para montarlo). No tocar `packages/shared`, `scripts/` ni `data/`.
+
+### 9.1 Registro explícito del service worker
+En `main.tsx` usar `import { registerSW } from 'virtual:pwa-register'` con:
+- `immediate: true`.
+- `onNeedRefresh`: avisar a la UI (ver 9.3).
+- `onRegisteredSW(url, registration)`: guardar la `registration` y llamar `registration.update()` cada 30 minutos con `setInterval`, y también cada vez que la pestaña vuelve a estar visible (`document.addEventListener('visibilitychange', ...)` cuando `document.visibilityState === 'visible'`). Así la PWA instalada chequea versión nueva sin que haya que cerrarla.
+- Agregar `/// <reference types="vite-plugin-pwa/client" />` (en `vite-env.d.ts` o en `tsconfig`) para que TypeScript reconozca el módulo virtual.
+
+### 9.2 Config del plugin
+En `vite.config.ts`, dentro de `VitePWA`:
+- Cambiar a `registerType: 'prompt'` si se elige el aviso con botón (9.3 opción B), o dejar `'autoUpdate'` si se elige la recarga automática (opción A). Recomendado: opción A.
+- En `workbox` agregar `cleanupOutdatedCaches: true`, `clientsClaim: true`, `skipWaiting: true`.
+- Excluir `/api/` de la caché del SW (`navigateFallbackDenylist: [/^\/api\//]`) para que las consultas a la API nunca salgan de una respuesta vieja.
+- `index.html` no debe quedar cacheado de forma que bloquee updates: dejarlo en el precache de workbox (se invalida solo por hash), no agregar cache-control propio.
+
+### 9.3 Qué ve el usuario (recomendado: opción A)
+- Opción A (recomendada): al detectar versión nueva, llamar `updateSW(true)` y recargar solo. Para no cortar al usuario en medio de algo, mostrar antes un cartel chico de 2 segundos "Actualizando a la versión nueva..." (`UpdateToast.tsx`, abajo, sobre el mapa, estilo zinc-900/90 con texto blanco) y recién ahí recargar.
+- Opción B: cartel fijo "Hay una versión nueva" con botón "Actualizar" que llama `updateSW(true)`. Más control, pero requiere un toque del usuario.
+- En ambos casos: escuchar `navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload())` con un flag para que recargue una sola vez y no entre en loop.
+- Mostrar la versión (hash corto o fecha del build) en letra chica en el modal de aviso legal o en el pie, inyectada con `define: { __BUILD_ID__: JSON.stringify(new Date().toISOString().slice(0, 16)) }` en vite.config.ts, para poder confirmar a ojo si se está viendo la última.
+
+### Cómo validar
+1. `npm run build && npm run preview`, abrir `http://localhost:4173` en Chrome, F12 > Application > Service Workers: debe verse el SW activo.
+2. Sin cerrar la pestaña, cambiar un texto visible en `App.tsx`, `npm run build` de nuevo (el preview sirve lo nuevo). Esperar a lo sumo 30 min o forzar con "Update" en DevTools: la app debe mostrar el cartel y recargar sola con el texto nuevo, sin Clear site data.
+3. Repetirlo con la app instalada (ícono en escritorio o celular): cerrar, dejar pasar un deploy, abrir: debe llegar a la versión nueva en la primera o segunda apertura.
+4. Verificar que no entra en loop de recargas (consola sin recargas repetidas) y que `/api/*` sigue devolviendo datos frescos (pestaña Network, sin "(ServiceWorker)").
+5. `npm test` y `npm run build` OK.
