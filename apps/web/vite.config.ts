@@ -13,7 +13,13 @@ export default defineConfig({
     VitePWA({
       // 'prompt' permite mostrar UpdateToast 2s en onNeedRefresh antes de llamar updateSW(true)
       registerType: 'prompt',
-      includeAssets: ['icon.svg'],
+      includeAssets: [
+        'icon.svg',
+        'icon-192.png',
+        'icon-512.png',
+        'icon-maskable-512.png',
+        'apple-touch-icon.png',
+      ],
       manifest: {
         name: 'EstacionarCABA — ¿Puedo estacionar acá?',
         short_name: 'EstacionarCABA',
@@ -29,7 +35,25 @@ export default defineConfig({
             src: '/icon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
-            purpose: 'any maskable',
+            purpose: 'any',
+          },
+          {
+            src: '/icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/icon-maskable-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
           },
         ],
       },
