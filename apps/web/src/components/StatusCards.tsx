@@ -23,6 +23,10 @@ import type {
 } from '@estacionar-caba/shared';
 import type { ParkedRecord } from '../hooks/useParkedVehicle';
 import { safeMapsDirectionsUrl } from '../lib/maps';
+import {
+  formatSimulatedBuenosAiresLabel,
+  isHolidayYearUncovered,
+} from '../lib/time';
 import { STATUS_COLORS } from '../statusColors';
 import { ReportButton } from './ReportButton';
 
@@ -206,6 +210,7 @@ interface StatusCardProps {
   accuracy: number | null;
   variant: 'floating' | 'hero';
   parkedVehicle: ParkedRecord | null;
+  simulatedAtIso?: string | null;
   expanded?: boolean;
   onToggle?: () => void;
   onJumpToCaba?: () => void;
@@ -221,6 +226,7 @@ export function StatusCard({
   accuracy,
   variant,
   parkedVehicle,
+  simulatedAtIso = null,
   expanded = false,
   onToggle,
   onJumpToCaba,
@@ -290,6 +296,12 @@ export function StatusCard({
   const parkedAgoText = parkedVehicle
     ? formatParkedElapsed(parkedVehicle.parkedAtIso, nowMs)
     : null;
+  const simulatedLabel = simulatedAtIso
+    ? formatSimulatedBuenosAiresLabel(simulatedAtIso)
+    : null;
+  const holidayYearUncovered = isHolidayYearUncovered(
+    simulatedAtIso ?? data.query.evaluatedAtIso
+  );
 
   if (variant === 'hero') {
     return (
@@ -310,6 +322,23 @@ export function StatusCard({
             </span>
           </div>
         </div>
+
+        {(simulatedLabel || holidayYearUncovered) && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {simulatedLabel && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-black/30 text-white">
+                <Clock className="w-3 h-3 shrink-0" />
+                <span>{simulatedLabel}</span>
+              </span>
+            )}
+            {holidayYearUncovered && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-950/70 border border-amber-300/40 text-amber-100">
+                <AlertTriangle className="w-3 h-3 shrink-0" />
+                <span>No tenemos feriados cargados para ese año</span>
+              </span>
+            )}
+          </div>
+        )}
 
         <div className="mt-2 flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl bg-black/20 flex items-center justify-center shrink-0">
@@ -527,6 +556,23 @@ export function StatusCard({
           </button>
         </div>
       </div>
+
+      {(simulatedLabel || holidayYearUncovered) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          {simulatedLabel && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-sky-950/80 border border-sky-500/50 text-sky-200">
+              <Clock className="w-3 h-3 shrink-0" />
+              <span>{simulatedLabel}</span>
+            </span>
+          )}
+          {holidayYearUncovered && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-950/70 border border-amber-600/50 text-amber-200">
+              <AlertTriangle className="w-3 h-3 shrink-0" />
+              <span>No tenemos feriados cargados para ese año</span>
+            </span>
+          )}
+        </div>
+      )}
 
       <div className={expanded ? 'block' : 'hidden'}>
         {displayedSides.length > 0 && (
