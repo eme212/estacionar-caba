@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Bike,
@@ -6,6 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
+  ExternalLink,
   Lightbulb,
   MapPin,
   ParkingSquare,
@@ -20,6 +22,7 @@ import type {
   SideEvaluation,
 } from '@estacionar-caba/shared';
 import type { ParkedRecord } from '../hooks/useParkedVehicle';
+import { safeMapsDirectionsUrl } from '../lib/maps';
 import { STATUS_COLORS } from '../statusColors';
 import { ReportButton } from './ReportButton';
 
@@ -139,6 +142,64 @@ function EstimatedMeteredNotice({ variant }: { variant: 'floating' | 'hero' }) {
   );
 }
 
+/**
+ * Formats elapsed time since parking in Rioplatense Spanish.
+ */
+export function formatParkedElapsed(parkedAtIso: string, nowMs: number): string | null {
+  const parkedMs = Date.parse(parkedAtIso);
+  if (!Number.isFinite(parkedMs)) return null;
+
+  const diffMs = Math.max(0, nowMs - parkedMs);
+  const totalMinutes = Math.floor(diffMs / 60_000);
+
+  if (totalMinutes < 1) {
+    return 'Estacionaste hace menos de 1 min';
+  }
+  if (totalMinutes < 60) {
+    return `Estacionaste hace ${totalMinutes} min`;
+  }
+
+  const totalHours = Math.floor(totalMinutes / 60);
+  const remainingMinutes = totalMinutes % 60;
+  if (totalHours < 24) {
+    return remainingMinutes === 0
+      ? `Estacionaste hace ${totalHours} h`
+      : `Estacionaste hace ${totalHours} h ${remainingMinutes} min`;
+  }
+
+  const totalDays = Math.floor(totalHours / 24);
+  if (totalDays === 1) {
+    return 'Estacionaste ayer';
+  }
+  return `Estacionaste hace ${totalDays} días`;
+}
+
+function DirectionsLink({
+  lat,
+  lng,
+  className,
+}: {
+  lat: number;
+  lng: number;
+  className: string;
+}) {
+  const href = safeMapsDirectionsUrl(lat, lng);
+  if (!href) return null;
+
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Cómo llegar en Google Maps"
+      className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 ${className}`}
+    >
+      <ExternalLink className="w-3 h-3 shrink-0" />
+      <span>Cómo llegar</span>
+    </a>
+  );
+}
+
 interface StatusCardProps {
   data: ParkingCheckResponse | null;
   loading: boolean;
@@ -168,6 +229,29 @@ export function StatusCard({
   onGoToParked,
   onClearParked,
 }: StatusCardProps) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!parkedVehicle) return;
+    if (variant === 'floating' && !expanded) return;
+
+    const refreshNow = () => setNowMs(Date.now());
+    refreshNow();
+
+    const intervalId = window.setInterval(refreshNow, 60_000);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshNow();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [parkedVehicle, parkedVehicle?.parkedAtIso, variant, expanded]);
+
   if (!data) {
     return (
       <div className="bg-zinc-900/95 backdrop-blur border border-zinc-700/80 rounded-3xl p-4 text-sm text-zinc-300 shadow-2xl">
@@ -203,6 +287,9 @@ export function StatusCard({
     data.nearbyMotoBays[0].distanceMeters <= 250
       ? data.nearbyMotoBays[0]
       : null;
+  const parkedAgoText = parkedVehicle
+    ? formatParkedElapsed(parkedVehicle.parkedAtIso, nowMs)
+    : null;
 
   if (variant === 'hero') {
     return (
@@ -239,11 +326,16 @@ export function StatusCard({
         </div>
 
         {closeMotoBay && (
-          <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-500 text-zinc-950">
-            <span>
+          <div className="mt-2 flex items-center justify-between gap-2 text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-500 text-zinc-950 min-w-0">
+            <span className="min-w-0 truncate">
               🏍️ Cajón de motos a {Math.round(closeMotoBay.distanceMeters)} m:{' '}
               {closeMotoBay.street}
             </span>
+            <DirectionsLink
+              lat={closeMotoBay.coords[1]}
+              lng={closeMotoBay.coords[0]}
+              className="px-2 py-0.5 rounded-lg bg-zinc-950/15 hover:bg-zinc-950/25 border border-zinc-950/20 text-zinc-950 font-bold text-[11px]"
+            />
           </div>
         )}
 
@@ -254,19 +346,58 @@ export function StatusCard({
           </div>
         )}
 
-        {data.nearestAllowedAlternative && onSelectAlternative && (
-          <button
-            onClick={() => onSelectAlternative(data.nearestAllowedAlternative!)}
-            className="mt-2 w-full py-1.5 px-3 rounded-xl bg-emerald-500 text-zinc-950 font-bold text-xs flex items-center justify-between gap-2 cursor-pointer hover:bg-emerald-400"
-          >
-            <span className="flex items-center gap-1.5 truncate">
-              <Lightbulb className="w-3.5 h-3.5 shrink-0" />
-              Alternativa a {Math.round(data.nearestAllowedAlternative.distanceMeters)} m:{' '}
-              {data.nearestAllowedAlternative.streetName}{' '}
-              {data.nearestAllowedAlternative.addressRange}
-            </span>
-            <span className="shrink-0">Ver →</span>
-          </button>
+        {data.nearestAllowedAlternative && (
+          <div className="mt-2 w-full py-1.5 px-2.5 rounded-xl bg-emerald-500 text-zinc-950 font-bold text-xs flex items-center justify-between gap-2 min-w-0">
+            {onSelectAlternative ? (
+              <button
+                type="button"
+                onClick={() => onSelectAlternative(data.nearestAllowedAlternative!)}
+                className="min-w-0 flex-1 flex items-center justify-between gap-1.5 text-left cursor-pointer hover:opacity-85"
+              >
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">
+                    Alternativa a {Math.round(data.nearestAllowedAlternative.distanceMeters)} m:{' '}
+                    {data.nearestAllowedAlternative.streetName}{' '}
+                    {data.nearestAllowedAlternative.addressRange}
+                  </span>
+                </span>
+                <span className="shrink-0 whitespace-nowrap">Ver →</span>
+              </button>
+            ) : (
+              <span className="flex items-center gap-1.5 min-w-0 flex-1">
+                <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  Alternativa a {Math.round(data.nearestAllowedAlternative.distanceMeters)} m:{' '}
+                  {data.nearestAllowedAlternative.streetName}{' '}
+                  {data.nearestAllowedAlternative.addressRange}
+                </span>
+              </span>
+            )}
+            <DirectionsLink
+              lat={data.nearestAllowedAlternative.coords[1]}
+              lng={data.nearestAllowedAlternative.coords[0]}
+              className="px-2 py-0.5 rounded-lg bg-zinc-950/15 hover:bg-zinc-950/25 border border-zinc-950/20 text-zinc-950 font-bold text-[11px]"
+            />
+          </div>
+        )}
+
+        {parkedVehicle && (
+          <div className="mt-2 flex items-center justify-between gap-2 text-xs px-3 py-1.5 rounded-xl bg-black/25 min-w-0">
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold truncate">
+                🅿️ Guardado: {parkedVehicle.streetLabel}
+              </div>
+              {parkedAgoText && (
+                <div className="text-[11px] opacity-90 truncate">{parkedAgoText}</div>
+              )}
+            </div>
+            <DirectionsLink
+              lat={parkedVehicle.lat}
+              lng={parkedVehicle.lng}
+              className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold text-[11px]"
+            />
+          </div>
         )}
 
         {data.restrictionAlerts.length > 0 && (
@@ -443,27 +574,55 @@ export function StatusCard({
             </button>
           )}
 
-          {data.nearestAllowedAlternative && onSelectAlternative && (
-            <button
-              onClick={() => onSelectAlternative(data.nearestAllowedAlternative!)}
-              className="w-full py-2 px-3 rounded-xl bg-emerald-950/80 border border-emerald-500/60 text-emerald-200 font-semibold text-xs flex items-center justify-between gap-2 cursor-pointer hover:bg-emerald-900/70"
-            >
-              <span className="flex items-center gap-1.5 truncate">
-                <Lightbulb className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                Permitido a {Math.round(data.nearestAllowedAlternative.distanceMeters)} m:{' '}
-                {data.nearestAllowedAlternative.streetName}{' '}
-                {data.nearestAllowedAlternative.addressRange}
-              </span>
-              <span className="text-emerald-400 font-bold shrink-0">Ir →</span>
-            </button>
+          {data.nearestAllowedAlternative && (
+            <div className="w-full py-1.5 px-2.5 rounded-xl bg-emerald-950/80 border border-emerald-500/60 text-emerald-200 font-semibold text-xs flex items-center justify-between gap-2 min-w-0">
+              {onSelectAlternative ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectAlternative(data.nearestAllowedAlternative!)}
+                  className="min-w-0 flex-1 flex items-center justify-between gap-1.5 text-left cursor-pointer hover:text-white"
+                >
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <Lightbulb className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="truncate">
+                      Permitido a {Math.round(data.nearestAllowedAlternative.distanceMeters)} m:{' '}
+                      {data.nearestAllowedAlternative.streetName}{' '}
+                      {data.nearestAllowedAlternative.addressRange}
+                    </span>
+                  </span>
+                  <span className="text-emerald-400 font-bold shrink-0 whitespace-nowrap">
+                    Ir →
+                  </span>
+                </button>
+              ) : (
+                <span className="flex items-center gap-1.5 min-w-0 flex-1">
+                  <Lightbulb className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span className="truncate">
+                    Permitido a {Math.round(data.nearestAllowedAlternative.distanceMeters)} m:{' '}
+                    {data.nearestAllowedAlternative.streetName}{' '}
+                    {data.nearestAllowedAlternative.addressRange}
+                  </span>
+                </span>
+              )}
+              <DirectionsLink
+                lat={data.nearestAllowedAlternative.coords[1]}
+                lng={data.nearestAllowedAlternative.coords[0]}
+                className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-bold text-[11px]"
+              />
+            </div>
           )}
 
           {closeMotoBay && (
-            <div className="flex items-center gap-1.5 bg-emerald-950/80 border border-emerald-500/60 text-emerald-200 px-2.5 py-1.5 rounded-xl font-semibold">
-              <span>
+            <div className="flex items-center justify-between gap-2 bg-emerald-950/80 border border-emerald-500/60 text-emerald-200 px-2.5 py-1.5 rounded-xl font-semibold min-w-0">
+              <span className="min-w-0 truncate">
                 🏍️ Cajón de motos a {Math.round(closeMotoBay.distanceMeters)} m:{' '}
                 {closeMotoBay.street}
               </span>
+              <DirectionsLink
+                lat={closeMotoBay.coords[1]}
+                lng={closeMotoBay.coords[0]}
+                className="px-2 py-0.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-bold text-[11px]"
+              />
             </div>
           )}
 
@@ -498,12 +657,19 @@ export function StatusCard({
           )}
 
           {!closeMotoBay && data.query.vehicle === 'moto' && data.nearestMotoBay && (
-            <div className="flex items-center gap-1.5 text-cyan-300 font-medium">
-              <Bike className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                Estacionamiento motos a {Math.round(data.nearestMotoBay.distanceMeters)} m:{' '}
-                {data.nearestMotoBay.street} ({data.nearestMotoBay.address})
-              </span>
+            <div className="flex items-center justify-between gap-2 text-cyan-300 font-medium min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Bike className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  Estacionamiento motos a {Math.round(data.nearestMotoBay.distanceMeters)} m:{' '}
+                  {data.nearestMotoBay.street} ({data.nearestMotoBay.address})
+                </span>
+              </div>
+              <DirectionsLink
+                lat={data.nearestMotoBay.coords[1]}
+                lng={data.nearestMotoBay.coords[0]}
+                className="px-2 py-0.5 rounded-lg bg-cyan-950/80 hover:bg-cyan-900/70 border border-cyan-500/40 text-cyan-200 font-bold text-[11px]"
+              />
             </div>
           )}
 
@@ -511,30 +677,46 @@ export function StatusCard({
           {data.overallStatus !== 'OUTSIDE_CABA' && (
             <div className="pt-1.5 border-t border-zinc-800 flex items-center justify-between gap-2">
               {parkedVehicle ? (
-                <div className="flex items-center justify-between gap-2 w-full">
+                <div className="flex flex-col gap-1.5 w-full min-w-0">
                   <button
+                    type="button"
                     onClick={onGoToParked}
-                    className="text-xs font-semibold text-indigo-300 hover:text-indigo-200 flex items-center gap-1.5 truncate cursor-pointer"
+                    className="w-full text-left text-xs font-semibold text-indigo-300 hover:text-indigo-200 flex items-start gap-1.5 min-w-0 cursor-pointer"
                   >
-                    <ParkingSquare className="w-4 h-4 shrink-0" />
-                    <span className="truncate">
-                      Guardado: {parkedVehicle.streetLabel}
+                    <ParkingSquare className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">
+                        Guardado: {parkedVehicle.streetLabel}
+                      </span>
+                      {parkedAgoText && (
+                        <span className="block text-[11px] font-normal text-indigo-200/80 truncate">
+                          {parkedAgoText}
+                        </span>
+                      )}
                     </span>
                   </button>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                    <DirectionsLink
+                      lat={parkedVehicle.lat}
+                      lng={parkedVehicle.lng}
+                      className="px-2 py-1 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 text-white font-semibold text-[11px]"
+                    />
                     {onParkHere && (
                       <button
+                        type="button"
                         onClick={onParkHere}
-                        className="px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 font-semibold cursor-pointer hover:bg-zinc-700"
+                        className="px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 font-semibold text-[11px] cursor-pointer hover:bg-zinc-700"
                       >
                         Actualizar
                       </button>
                     )}
                     {onClearParked && (
                       <button
+                        type="button"
                         onClick={onClearParked}
                         className="p-1.5 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-400 hover:text-rose-300 cursor-pointer"
                         title="Ya salí"
+                        aria-label="Ya salí"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -544,6 +726,7 @@ export function StatusCard({
               ) : (
                 onParkHere && (
                   <button
+                    type="button"
                     onClick={onParkHere}
                     className="w-full py-1.5 px-3 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 text-white font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
