@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import {
   Bike,
@@ -22,16 +22,29 @@ import { StatusCard } from './components/StatusCards';
 import { UpdateToast } from './components/UpdateToast';
 import { useGeolocation } from './hooks/useGeolocation';
 import { useParkedVehicle } from './hooks/useParkedVehicle';
+import {
+  getBuenosAiresPickerBounds,
+  parseBuenosAiresDateTimeLocal,
+} from './lib/time';
 
 const ParkingMap = lazy(() =>
   import('./components/ParkingMap').then((m) => ({ default: m.ParkingMap }))
 );
 
 type LayoutMode = 'floating' | 'hero';
-type TimePreset = 'now' | 'weekday_day' | 'weekday_night' | 'weekend';
+type TimePreset =
+  | 'now'
+  | 'today_21'
+  | 'tomorrow_08'
+  | 'weekday_day'
+  | 'weekday_night'
+  | 'weekend'
+  | 'custom';
 
-const TIME_PRESET_ISO: Record<TimePreset, string | null> = {
-  now: null,
+const STATIC_TIME_PRESET_ISO: Record<
+  'weekday_day' | 'weekday_night' | 'weekend',
+  string
+> = {
   weekday_day: '2026-05-12T15:30:00-03:00',
   weekday_night: '2026-05-12T22:00:00-03:00',
   weekend: '2026-05-16T15:30:00-03:00',
@@ -52,6 +65,8 @@ export function App() {
   const [vehicle, setVehicle] = useState<VehicleType>('car');
   const [layoutMode, setLayoutMode] = useState<LayoutMode>('floating');
   const [timePreset, setTimePreset] = useState<TimePreset>('now');
+  const [customDateTime, setCustomDateTime] = useState('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [layers, setLayers] = useState<MapLayerVisibility>({
     busStops: true,
     ramps: true,
@@ -93,7 +108,66 @@ export function App() {
     };
   }, [presetsOpen]);
 
+  useEffect(() => {
+    const refreshNow = () => setNowMs(Date.now());
+    const intervalId = window.setInterval(refreshNow, 60_000);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshNow();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
+
+  const baBounds = useMemo(
+    () => getBuenosAiresPickerBounds(new Date(nowMs)),
+    [nowMs]
+  );
+
+  useEffect(() => {
+    if (timePreset === 'today_21' && !baBounds.canSelectToday21) {
+      setTimePreset('now');
+    }
+  }, [timePreset, baBounds.canSelectToday21]);
+
+  const simulatedAtIso = useMemo(() => {
+    switch (timePreset) {
+      case 'now':
+        return null;
+      case 'today_21':
+        return `${baBounds.todayDateKey}T21:00:00-03:00`;
+      case 'tomorrow_08':
+        return `${baBounds.tomorrowDateKey}T08:00:00-03:00`;
+      case 'weekday_day':
+      case 'weekday_night':
+      case 'weekend':
+        return STATIC_TIME_PRESET_ISO[timePreset];
+      case 'custom':
+        return parseBuenosAiresDateTimeLocal(customDateTime);
+    }
+  }, [timePreset, baBounds.todayDateKey, baBounds.tomorrowDateKey, customDateTime]);
+
+  const handleTimePresetChange = (next: TimePreset) => {
+    setTimePreset(next);
+    if (next === 'custom') {
+      const parsed = parseBuenosAiresDateTimeLocal(customDateTime);
+      if (
+        !parsed ||
+        customDateTime < baBounds.min ||
+        customDateTime > baBounds.max
+      ) {
+        setCustomDateTime(baBounds.min);
+      }
+    }
+  };
+
   const fetchParking = useCallback(async () => {
+    if (timePreset === 'custom' && !simulatedAtIso) return;
+
     setLoading(true);
     setApiError(null);
     try {
@@ -103,14 +177,13 @@ export function App() {
         vehicle,
         radius: '150',
       });
-      const atIso = TIME_PRESET_ISO[timePreset];
-      if (atIso) {
-        const atDate = new Date(atIso);
+      if (simulatedAtIso) {
+        const atDate = new Date(simulatedAtIso);
         if (!Number.isNaN(atDate.getTime())) {
           atDate.setSeconds(0, 0);
           qs.set('at', atDate.toISOString());
         } else {
-          qs.set('at', atIso);
+          qs.set('at', simulatedAtIso);
         }
       }
 
@@ -125,7 +198,7 @@ export function App() {
     } finally {
       setLoading(false);
     }
-  }, [position.lat, position.lng, vehicle, timePreset]);
+  }, [position.lat, position.lng, vehicle, timePreset, simulatedAtIso]);
 
   useEffect(() => {
     fetchParking();
@@ -200,6 +273,7 @@ export function App() {
             accuracy={mode === 'gps' ? position.accuracy : null}
             variant="hero"
             parkedVehicle={parked}
+            simulatedAtIso={simulatedAtIso}
             onJumpToCaba={() => setSimulatedPosition(-34.590907, -58.384079)}
             onSelectAlternative={handleSelectAlternative}
           />
@@ -318,14 +392,21 @@ export function App() {
 
                 <select
                   value={timePreset}
-                  onChange={(e) => setTimePreset(e.target.value as TimePreset)}
+                  onChange={(e) =>
+                    handleTimePresetChange(e.target.value as TimePreset)
+                  }
                   className="snap-start shrink-0 text-xs font-medium px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700 text-zinc-200 cursor-pointer"
                   aria-label="Horario de consulta"
                 >
                   <option value="now">Hora actual</option>
+                  {baBounds.canSelectToday21 && (
+                    <option value="today_21">Hoy 21:00</option>
+                  )}
+                  <option value="tomorrow_08">Mañana 08:00</option>
                   <option value="weekday_day">Simular: Mar 15:30 hs</option>
                   <option value="weekday_night">Simular: Mar 22:00 hs</option>
                   <option value="weekend">Simular: Sáb 15:30 hs</option>
+                  <option value="custom">Elegir día y hora</option>
                 </select>
 
                 <button
@@ -369,6 +450,29 @@ export function App() {
                   🚕 Taxis
                 </button>
               </div>
+
+              {timePreset === 'custom' && (
+                <div
+                  {...stopClickAndPointer}
+                  className="pointer-events-auto flex items-center gap-2 bg-zinc-900/92 backdrop-blur-md border border-zinc-700/80 rounded-2xl px-3 py-1.5 shadow-lg w-fit max-w-full"
+                >
+                  <label
+                    htmlFor="custom-datetime-input"
+                    className="text-xs font-medium text-zinc-300 shrink-0 whitespace-nowrap"
+                  >
+                    Día y hora (Bs. As.):
+                  </label>
+                  <input
+                    id="custom-datetime-input"
+                    type="datetime-local"
+                    value={customDateTime}
+                    min={baBounds.min}
+                    max={baBounds.max}
+                    onChange={(e) => setCustomDateTime(e.target.value)}
+                    className="min-w-0 flex-1 bg-zinc-800 border border-zinc-700 rounded-xl px-2.5 py-1 text-xs text-zinc-100 focus:outline-none focus:border-sky-500 [color-scheme:dark]"
+                  />
+                </div>
+              )}
 
               {/* CABA Quick Presets */}
               {(mode === 'sim' || data?.overallStatus === 'OUTSIDE_CABA') && (
@@ -448,6 +552,7 @@ export function App() {
                   accuracy={mode === 'gps' ? position.accuracy : null}
                   variant="floating"
                   parkedVehicle={parked}
+                  simulatedAtIso={simulatedAtIso}
                   expanded={cardExpanded}
                   onToggle={() => setCardExpanded((prev) => !prev)}
                   onJumpToCaba={() => setSimulatedPosition(-34.590907, -58.384079)}
