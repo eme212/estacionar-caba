@@ -98,13 +98,21 @@ export function App() {
     setApiError(null);
     try {
       const qs = new URLSearchParams({
-        lat: String(position.lat),
-        lng: String(position.lng),
+        lat: position.lat.toFixed(4),
+        lng: position.lng.toFixed(4),
         vehicle,
         radius: '150',
       });
       const atIso = TIME_PRESET_ISO[timePreset];
-      if (atIso) qs.set('at', atIso);
+      if (atIso) {
+        const atDate = new Date(atIso);
+        if (!Number.isNaN(atDate.getTime())) {
+          atDate.setSeconds(0, 0);
+          qs.set('at', atDate.toISOString());
+        } else {
+          qs.set('at', atIso);
+        }
+      }
 
       const res = await fetch(`/api/parking/check?${qs.toString()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
