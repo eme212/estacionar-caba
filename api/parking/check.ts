@@ -7,6 +7,7 @@ export default function handler(req: any, res: any) {
   const lng = Number.parseFloat(String(q.lng ?? ''));
 
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    res.setHeader('Cache-Control', 'no-store');
     res.status(400).json({
       error: 'Parámetros "lat" y "lng" inválidos o faltantes.',
     });
@@ -19,6 +20,7 @@ export default function handler(req: any, res: any) {
   if (q.at) {
     const parsed = new Date(String(q.at));
     if (Number.isNaN(parsed.getTime())) {
+      res.setHeader('Cache-Control', 'no-store');
       res.status(400).json({
         error: 'Parámetro "at" debe ser una fecha ISO válida.',
       });
@@ -35,6 +37,6 @@ export default function handler(req: any, res: any) {
 
   const index = getSpatialIndex();
   const payload = index.query({ lat, lng, vehicle, date, radiusMeters });
-  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=30');
   res.status(200).json(payload);
 }
