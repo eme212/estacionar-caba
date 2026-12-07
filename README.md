@@ -1,51 +1,53 @@
 # EstacionarCABA
 
-Web App Progresiva (**PWA**) instalable para consultar en tiempo real usando el GPS del teléfono si está permitido estacionar en tu ubicación actual dentro de la **Ciudad Autónoma de Buenos Aires (CABA)**.
+PWA para saber si podés estacionar donde estás en la Ciudad de Buenos Aires. Usa el GPS (o un buscador de direcciones), cruza la cuadra con los datos abiertos de BA Data y te dice si está permitido, prohibido o condicionado, con el motivo y la tarifa si es zona medida.
 
-Soporta **Autos / Utilitarios (hasta tipo Renault Trafic)** y **Motos**, incluyendo estacionamiento medido, reglas horarias de avenidas, feriados nacionales y estacionamientos públicos de motos.
+Online: https://estacionarcaba.vercel.app/
 
-## Requisitos
-- Node.js 20+ (probado con v24.20.0)
+## Qué hace
 
-## Uso rápido
+- Autos/utilitarios y motos (las motos pagan parquímetro con tarifa propia y tienen cajones exclusivos gratis).
+- Estacionamiento medido, reglas horarias de avenidas, feriados nacionales, rampas y paradas de colectivo.
+- Selector de fecha y hora (hasta 12 meses adelante) para consultar "qué pasa mañana a las 8".
+- Mapa con OpenFreeMap, panel lateral en escritorio, botón "Cómo llegar" y tiempo estacionado.
+- Se instala como app y se actualiza sola. Botón para reportar errores (abre un issue).
 
-1. **Instalar dependencias:**
-   ```bash
-   npm install
-   ```
+## Estructura
 
-2. **Descargar e indexar datasets oficiales de BA Data** *(solo la primera vez o cuando quieras actualizar datos)*:
-   ```bash
-   npm run ingest
-   ```
-   Descarga `estacionamiento_via_publica.geojson` (50.356 tramos de cuadra) y `estacionamientos_motos_publico.csv` (48 ubicaciones) y genera los índices en `data/processed/`.
+| Carpeta | Contenido |
+|---|---|
+| `packages/shared` | Motor de reglas y feriados (compartido por API y web) |
+| `apps/api` | API Fastify para desarrollo local |
+| `apps/web` | Frontend React 19, Vite, Tailwind 4, MapLibre, PWA |
+| `api/` | Funciones serverless de Vercel (`/api/health`, `/api/parking/check`, `/api/geocode`) |
+| `scripts/` | Ingesta de datasets de BA Data |
+| `docs/` | Tareas, seguridad y base de datos |
 
-3. **Levantar API + PWA en desarrollo:**
-   ```bash
-   npm run dev
-   ```
-   - Frontend PWA: `http://localhost:5173`
-   - Backend API: `http://localhost:3001/api/health`
+## Desarrollo
 
-4. **Ejecutar tests y build de producción:**
-   ```bash
-   npm test
-   npm run build
-   ```
+Requiere Node.js 20+.
 
-## Deploy rápido en Vercel (HTTPS público para probar en CABA)
-El proyecto incluye [vercel.json](vercel.json) y funciones serverless en `api/` (`/api/health`, `/api/parking/check`, `/api/geocode`):
+```bash
+npm install
+npm run ingest   # descarga e indexa los datasets (primera vez o para actualizar)
+npm run dev      # web en :5173, API en :3001
+npm test
+npm run build
+```
 
-1. Desde la raíz del proyecto, ejecutá:
-   ```bash
-   npx vercel
-   ```
-   *(o subí la carpeta a GitHub e importala en Vercel; el script `vercel-build` descarga los datos si faltan y compila `shared`, `api` y `web` automáticamente).*
-2. Vercel publica la PWA en `https://tu-proyecto.vercel.app` para probarla desde el celular en Buenos Aires con GPS real.
+Nota: `npm test` del API necesita `data/processed`, o sea haber corrido `npm run ingest` antes.
 
-## Probar en el celular con GPS real (local)
-Los navegadores móviles solo habilitan `navigator.geolocation` sobre **HTTPS** (o `localhost`). Para probarlo en la calle desde Android podés:
-- Usar un túnel HTTPS (ej. Cloudflare Tunnel / ngrok) apuntando al puerto `5173` (asegurate de habilitar proxy o servir el build), o
-- Hacer port-forwarding por USB desde Chrome DevTools (`chrome://inspect/#devices` -> `localhost:5173`).
+## Deploy y datos
 
-> **Importante:** En CABA, la cartelería vertical en la cuadra, línea amarilla, ochavas y entradas de garage prevalecen siempre sobre cualquier mapa o dataset abierto.
+- Vercel redeploya solo en cada push a `main`. El script `vercel-build` baja los datos si faltan.
+- Un workflow de GitHub Actions (`refrescar-datos.yml`) dispara un redeploy cada lunes para refrescar los datasets (usa el secret `VERCEL_DEPLOY_HOOK`).
+- Los commits deben usar un email de autor válido para Vercel Hobby (`<id>+<usuario>@users.noreply.github.com`).
+- Si tras un deploy ves la versión vieja, es el service worker: la PWA avisa y se recarga, o limpiá datos del sitio en DevTools.
+
+## Aviso
+
+La cartelería vertical, la línea amarilla, las ochavas y las entradas de garage prevalecen siempre sobre cualquier mapa o dataset abierto. La app es orientativa, no reemplaza la señalización en la calle.
+
+## Fuentes
+
+Datos abiertos de BA Data (Gobierno de la Ciudad de Buenos Aires): estacionamiento en vía pública, estacionamientos de motos, barrios. Mapa base: OpenFreeMap / OpenStreetMap.
