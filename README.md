@@ -4,8 +4,13 @@
 
 **Demo:** https://estacionarcaba.vercel.app/
 
-<!-- CAPTURAS: pendiente. Maxi agrega acá 2 o 3 imágenes (por ejemplo docs/img/mapa.png, docs/img/tarjeta.png) y las enlaza con ![descripción](docs/img/archivo.png) -->
-> _Espacio reservado para capturas de pantalla._
+| Escritorio, parquímetro | Escritorio, prohibido |
+|---|---|
+| ![Parquímetro con tiempo restante](docs/img/desktop-parquimetro.png) | ![Prohibido estacionar con alternativa cercana](docs/img/desktop-prohibido.png) |
+
+| Celular, tarjeta compacta | Celular, modo Moto |
+|---|---|
+| ![Tarjeta compacta en celular](docs/img/mobile-compacto.png) | ![Modo Moto con cajón cercano](docs/img/mobile-moto.png) |
 
 ## El problema
 
